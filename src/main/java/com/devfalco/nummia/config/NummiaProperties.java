@@ -4,6 +4,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -23,8 +24,21 @@ public record NummiaProperties(
         @Valid @NotNull Automation automation,
         @NotBlank String frontendUrl,
         @Valid @NotNull Mail mail,
-        @Valid @NotNull PasswordReset passwordReset
+        @Valid @NotNull PasswordReset passwordReset,
+        @Valid @NotNull AuthProtection authProtection
 ) {
+
+    /**
+     * Proteção contra força bruta nas rotas de autenticação.
+     *
+     * @param rateLimitEnabled limita requisições por IP em login, cadastro e redefinição de senha
+     * @param maxFailedLogins  senhas erradas seguidas que bloqueiam o e-mail
+     * @param lockDuration     tempo de bloqueio (e janela em que as falhas são contadas)
+     */
+    public record AuthProtection(boolean rateLimitEnabled,
+                                 @Min(1) int maxFailedLogins,
+                                 @NotNull Duration lockDuration) {
+    }
 
     public NummiaProperties {
         frontendUrl = frontendUrl == null ? null : frontendUrl.replaceAll("/+$", "");
