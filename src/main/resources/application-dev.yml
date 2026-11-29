@@ -2,6 +2,8 @@
 nummia:
   jwt:
     secret: ${JWT_SECRET:dev-only-secret-change-me-please-0123456789abcdef}
+  mail:
+    log-links: ${MAIL_LOG_LINKS:true}
 
 logging:
   level:

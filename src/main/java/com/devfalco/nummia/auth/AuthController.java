@@ -1,9 +1,11 @@
 package com.devfalco.nummia.auth;
 
 import com.devfalco.nummia.auth.dto.AuthResponse;
+import com.devfalco.nummia.auth.dto.ForgotPasswordRequest;
 import com.devfalco.nummia.auth.dto.LoginRequest;
 import com.devfalco.nummia.auth.dto.RefreshRequest;
 import com.devfalco.nummia.auth.dto.RegisterRequest;
+import com.devfalco.nummia.auth.dto.ResetPasswordRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService service;
+    private final PasswordResetService passwordReset;
 
     @Operation(summary = "Cadastra um novo usuário e retorna os tokens de acesso")
     @PostMapping("/register")
@@ -49,5 +52,21 @@ public class AuthController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void logout(@Valid @RequestBody RefreshRequest request) {
         service.logout(request.refreshToken());
+    }
+
+    @Operation(summary = "Envia um link de redefinição de senha para o e-mail, se ele estiver cadastrado",
+            description = "Sempre responde 204, exista ou não uma conta com o e-mail informado.")
+    @PostMapping("/forgot-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        passwordReset.requestReset(request.email());
+    }
+
+    @Operation(summary = "Define uma nova senha usando o token recebido por e-mail",
+            description = "O token é de uso único. Todas as sessões abertas do usuário são encerradas.")
+    @PostMapping("/reset-password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        passwordReset.resetPassword(request.token(), request.newPassword());
     }
 }

@@ -20,8 +20,26 @@ public record NummiaProperties(
         @Valid @NotNull Jwt jwt,
         @Valid @NotNull Cors cors,
         @Valid @NotNull Ai ai,
-        @Valid @NotNull Automation automation
+        @Valid @NotNull Automation automation,
+        @NotBlank String frontendUrl,
+        @Valid @NotNull Mail mail,
+        @Valid @NotNull PasswordReset passwordReset
 ) {
+
+    public NummiaProperties {
+        frontendUrl = frontendUrl == null ? null : frontendUrl.replaceAll("/+$", "");
+    }
+
+    /**
+     * E-mails transacionais. O envio usa SMTP quando {@code spring.mail.host} está definido
+     * (variável SPRING_MAIL_HOST). Sem SMTP, nada é enviado; com {@code logLinks}, o conteúdo
+     * vai para o log — útil só em desenvolvimento, pois expõe os links de redefinição.
+     */
+    public record Mail(@NotBlank String from, boolean logLinks) {
+    }
+
+    public record PasswordReset(@NotNull Duration tokenTtl, @NotNull Duration resendInterval) {
+    }
 
     public record Jwt(
             @NotBlank @Size(min = 32, message = "nummia.jwt.secret deve ter no mínimo 32 caracteres") String secret,
