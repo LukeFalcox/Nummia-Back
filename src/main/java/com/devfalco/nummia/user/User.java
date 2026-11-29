@@ -41,4 +41,18 @@ public class User extends BaseEntity {
 
     @Column(name = "notifications_enabled", nullable = false)
     private boolean notificationsEnabled = true;
+
+    @Column(name = "two_factor_enabled", nullable = false)
+    private boolean twoFactorEnabled;
+
+    /** Segredo TOTP criptografado (AES-GCM). Com 2FA desativada e segredo presente = ativação pendente. */
+    @Column(name = "two_factor_secret")
+    private String twoFactorSecret;
+
+    @Column(name = "two_factor_enabled_at")
+    private java.time.Instant twoFactorEnabledAt;
+
+    /** Último intervalo TOTP aceito, para impedir a reutilização de um código. */
+    @Column(name = "two_factor_last_step")
+    private Long twoFactorLastStep;
 }
