@@ -10,6 +10,7 @@ import com.devfalco.nummia.common.exception.UnauthorizedException;
 import com.devfalco.nummia.config.NummiaProperties;
 import com.devfalco.nummia.security.JwtService;
 import com.devfalco.nummia.security.TokenHasher;
+import com.devfalco.nummia.security.ratelimit.LoginAttemptService;
 import com.devfalco.nummia.user.User;
 import com.devfalco.nummia.user.UserRepository;
 import com.devfalco.nummia.user.dto.UserResponse;
@@ -33,6 +34,7 @@ public class AuthService {
     private final CategoryService categoryService;
     private final AuditService audit;
     private final NummiaProperties properties;
+    private final LoginAttemptService loginAttempts;
 
     @Transactional
     public AuthResponse register(RegisterRequest req) {
@@ -52,11 +54,15 @@ public class AuthService {
 
     @Transactional
     public AuthResponse login(LoginRequest req) {
-        User user = users.findByEmailIgnoreCase(normalize(req.email())).orElse(null);
+        String email = normalize(req.email());
+        loginAttempts.checkNotLocked(email);
+        User user = users.findByEmailIgnoreCase(email).orElse(null);
         if (user == null || !passwordEncoder.matches(req.password(), user.getPasswordHash())) {
+            loginAttempts.recordFailure(email);
             audit.log(user != null ? user.getId() : null, "LOGIN_FAILED");
             throw new UnauthorizedException("E-mail ou senha inválidos.");
         }
+        loginAttempts.reset(email);
         audit.log(user.getId(), "LOGIN");
         return issueTokens(user);
     }

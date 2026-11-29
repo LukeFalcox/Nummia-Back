@@ -5,6 +5,7 @@ import com.devfalco.nummia.common.exception.BusinessException;
 import com.devfalco.nummia.config.NummiaProperties;
 import com.devfalco.nummia.email.EmailService;
 import com.devfalco.nummia.security.TokenHasher;
+import com.devfalco.nummia.security.ratelimit.LoginAttemptService;
 import com.devfalco.nummia.user.User;
 import com.devfalco.nummia.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -35,6 +36,7 @@ public class PasswordResetService {
     private final EmailService emailService;
     private final AuditService audit;
     private final NummiaProperties properties;
+    private final LoginAttemptService loginAttempts;
 
     @Transactional
     public void requestReset(String email) {
@@ -77,6 +79,8 @@ public class PasswordResetService {
         resetTokens.invalidateAllByUserId(user.getId(), Instant.now());
         // Encerra as sessões abertas: quem pediu a troca pode estar recuperando uma conta invadida.
         refreshTokens.revokeAllByUserId(user.getId());
+        // Quem provou ser dono do e-mail não deve continuar bloqueado por tentativas antigas.
+        loginAttempts.reset(user.getEmail());
         audit.log(user.getId(), "PASSWORD_RESET");
     }
 
