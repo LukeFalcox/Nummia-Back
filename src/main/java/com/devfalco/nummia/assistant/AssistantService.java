@@ -41,6 +41,7 @@ import java.util.UUID;
 public class AssistantService {
 
     private final AssistantMessageRepository messages;
+    private final com.devfalco.nummia.billing.PlanService plans;
     private final UserService users;
     private final AnalysisService analysis;
     private final AccountService accounts;
@@ -56,6 +57,7 @@ public class AssistantService {
         if (!user.isAiAssistantEnabled()) {
             throw new BusinessException("O assistente de IA está desativado nas suas configurações.");
         }
+        plans.consumeAssistantQuestion(userId);
         List<AiRequest.HistoryItem> history = history(userId);
         save(userId, MessageRole.USER, message.trim(), null);
 

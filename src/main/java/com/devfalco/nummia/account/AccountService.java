@@ -5,6 +5,7 @@ import com.devfalco.nummia.account.dto.AccountResponse;
 import com.devfalco.nummia.common.Money;
 import com.devfalco.nummia.common.exception.ConflictException;
 import com.devfalco.nummia.common.exception.NotFoundException;
+import com.devfalco.nummia.billing.PlanService;
 import com.devfalco.nummia.transaction.TransactionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ public class AccountService {
 
     private final AccountRepository repository;
     private final TransactionRepository transactions;
+    private final PlanService plans;
 
     @Transactional(readOnly = true)
     public List<AccountResponse> list(UUID userId, boolean includeArchived) {
@@ -56,6 +58,9 @@ public class AccountService {
         if (repository.existsByUserIdAndNameIgnoreCase(userId, name)) {
             throw new ConflictException("Já existe uma conta com este nome.");
         }
+        if (!Boolean.TRUE.equals(req.archived())) {
+            plans.checkCanAddAccount(userId);
+        }
         FinancialAccount a = new FinancialAccount();
         a.setUserId(userId);
         apply(a, req, name);
@@ -69,6 +74,9 @@ public class AccountService {
         String name = req.name().trim();
         if (repository.existsByUserIdAndNameIgnoreCaseAndIdNot(userId, name, id)) {
             throw new ConflictException("Já existe uma conta com este nome.");
+        }
+        if (a.isArchived() && Boolean.FALSE.equals(req.archived())) {
+            plans.checkCanAddAccount(userId); // desarquivar conta como uma conta nova
         }
         apply(a, req, name);
         return AccountResponse.from(a, balance(a, movementsByAccount(userId, LocalDate.now())));

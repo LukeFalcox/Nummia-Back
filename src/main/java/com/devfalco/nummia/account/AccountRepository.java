@@ -16,5 +16,7 @@ public interface AccountRepository extends JpaRepository<FinancialAccount, UUID>
 
     boolean existsByUserIdAndNameIgnoreCase(UUID userId, String name);
 
+    long countByUserIdAndArchivedFalse(UUID userId);
+
     boolean existsByUserIdAndNameIgnoreCaseAndIdNot(UUID userId, String name, UUID id);
 }

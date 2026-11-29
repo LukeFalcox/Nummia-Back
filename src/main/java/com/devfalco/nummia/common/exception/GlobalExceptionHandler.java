@@ -48,6 +48,14 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.UNAUTHORIZED, "Não autorizado", ex.getMessage());
     }
 
+    @ExceptionHandler(com.devfalco.nummia.billing.PlanLimitException.class)
+    ProblemDetail planLimit(com.devfalco.nummia.billing.PlanLimitException ex) {
+        ProblemDetail pd = problem(HttpStatus.PAYMENT_REQUIRED, "Limite do plano Grátis", ex.getMessage());
+        pd.setProperty("code", "PLAN_LIMIT_REACHED");
+        pd.setProperty("limit", ex.getLimit());
+        return pd;
+    }
+
     @ExceptionHandler(TooManyRequestsException.class)
     ResponseEntity<ProblemDetail> tooManyRequests(TooManyRequestsException ex) {
         return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)

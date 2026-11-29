@@ -13,4 +13,6 @@ public interface GoalRepository extends JpaRepository<Goal, UUID> {
     List<Goal> findByUserIdAndStatusOrderByDeadlineAsc(UUID userId, GoalStatus status);
 
     Optional<Goal> findByIdAndUserId(UUID id, UUID userId);
+
+    long countByUserIdAndStatus(UUID userId, GoalStatus status);
 }

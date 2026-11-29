@@ -1,0 +1,91 @@
+package com.devfalco.nummia.billing;
+
+import com.devfalco.nummia.account.AccountRepository;
+import com.devfalco.nummia.billing.dto.PlanOverviewResponse.LimitUsage;
+import com.devfalco.nummia.billing.dto.PlanOverviewResponse.Usage;
+import com.devfalco.nummia.config.NummiaProperties;
+import com.devfalco.nummia.goal.GoalRepository;
+import com.devfalco.nummia.goal.GoalStatus;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.time.ZoneId;
+import java.util.UUID;
+
+/** Plano do usuário e limites do plano Grátis. */
+@Service
+@RequiredArgsConstructor
+public class PlanService {
+
+    static final ZoneId ZONE = ZoneId.of("America/Sao_Paulo");
+
+    private final SubscriptionRepository subscriptions;
+    private final AccountRepository accounts;
+    private final GoalRepository goals;
+    private final AssistantUsageRepository assistantUsage;
+    private final NummiaProperties properties;
+
+    public static LocalDate today() {
+        return LocalDate.now(ZONE);
+    }
+
+    @Transactional(readOnly = true)
+    public Plan plan(UUID userId) {
+        return subscriptions.findByUserId(userId).filter(s -> s.isPremium(today()))
+                .map(s -> Plan.PREMIUM).orElse(Plan.FREE);
+    }
+
+    public boolean isPremium(UUID userId) {
+        return plan(userId) == Plan.PREMIUM;
+    }
+
+    /** Antes de criar (ou reativar) uma conta. */
+    public void checkCanAddAccount(UUID userId) {
+        int max = properties.billing().freeMaxAccounts();
+        if (!isPremium(userId) && accounts.countByUserIdAndArchivedFalse(userId) >= max) {
+            throw new PlanLimitException("ACCOUNTS",
+                    "O plano Grátis permite até %d contas ativas. Assine o Premium para ter contas ilimitadas."
+                            .formatted(max));
+        }
+    }
+
+    /** Antes de criar (ou reativar) uma meta. */
+    public void checkCanAddGoal(UUID userId) {
+        int max = properties.billing().freeMaxGoals();
+        if (!isPremium(userId) && goals.countByUserIdAndStatus(userId, GoalStatus.ACTIVE) >= max) {
+            throw new PlanLimitException("GOALS",
+                    "O plano Grátis permite até %d metas ativas. Assine o Premium para ter metas ilimitadas."
+                            .formatted(max));
+        }
+    }
+
+    /** Registra uma pergunta ao assistente; no plano Grátis, respeita o limite mensal. */
+    @Transactional
+    public void consumeAssistantQuestion(UUID userId) {
+        AssistantUsage.Key key = new AssistantUsage.Key(userId, YearMonth.now(ZONE).toString());
+        AssistantUsage usage = assistantUsage.findById(key).orElseGet(() -> new AssistantUsage(key));
+        int max = properties.billing().freeMaxAssistantQuestions();
+        if (!isPremium(userId) && usage.getQuestions() >= max) {
+            throw new PlanLimitException("ASSISTANT_QUESTIONS",
+                    "Você usou as %d perguntas do mês ao assistente no plano Grátis. Assine o Premium para perguntar sem limite."
+                            .formatted(max));
+        }
+        usage.setQuestions(usage.getQuestions() + 1);
+        assistantUsage.save(usage);
+    }
+
+    @Transactional(readOnly = true)
+    public Usage usage(UUID userId) {
+        boolean premium = isPremium(userId);
+        var billing = properties.billing();
+        int questions = assistantUsage.findById(new AssistantUsage.Key(userId, YearMonth.now(ZONE).toString()))
+                .map(AssistantUsage::getQuestions).orElse(0);
+        return new Usage(
+                new LimitUsage(accounts.countByUserIdAndArchivedFalse(userId), premium ? null : billing.freeMaxAccounts()),
+                new LimitUsage(goals.countByUserIdAndStatus(userId, GoalStatus.ACTIVE), premium ? null : billing.freeMaxGoals()),
+                new LimitUsage(questions, premium ? null : billing.freeMaxAssistantQuestions()));
+    }
+}

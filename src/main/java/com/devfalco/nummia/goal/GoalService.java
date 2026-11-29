@@ -27,6 +27,7 @@ public class GoalService {
 
     private final GoalRepository repository;
     private final GoalContributionRepository contributions;
+    private final com.devfalco.nummia.billing.PlanService plans;
     private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
@@ -45,6 +46,7 @@ public class GoalService {
     @Transactional
     public GoalResponse create(UUID userId, GoalRequest req) {
         validateDeadline(req.deadline());
+        plans.checkCanAddGoal(userId);
         Goal g = new Goal();
         g.setUserId(userId);
         apply(g, req);
@@ -60,6 +62,9 @@ public class GoalService {
     @Transactional
     public GoalResponse update(UUID userId, UUID id, GoalRequest req) {
         Goal g = get(userId, id);
+        if (g.getStatus() != GoalStatus.ACTIVE && req.status() == GoalStatus.ACTIVE) {
+            plans.checkCanAddGoal(userId); // reativar uma meta conta como uma meta nova
+        }
         apply(g, req);
         if (req.status() != null) g.setStatus(req.status());
         if (g.getStatus() != GoalStatus.CANCELLED) updateCompletion(g);

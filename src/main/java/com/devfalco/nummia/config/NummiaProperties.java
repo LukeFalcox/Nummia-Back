@@ -27,8 +27,38 @@ public record NummiaProperties(
         @Valid @NotNull PasswordReset passwordReset,
         @Valid @NotNull AuthProtection authProtection,
         @Valid @NotNull Turnstile turnstile,
-        @Valid @NotNull TwoFactor twoFactor
+        @Valid @NotNull TwoFactor twoFactor,
+        @Valid @NotNull Billing billing
 ) {
+
+    /**
+     * Planos e cobrança.
+     *
+     * @param monthlyPrice              preço do Premium mensal (R$)
+     * @param yearlyPrice               preço do Premium anual (R$)
+     * @param freeMaxAccounts           contas ativas no plano Grátis
+     * @param freeMaxGoals              metas ativas no plano Grátis
+     * @param freeMaxAssistantQuestions perguntas ao assistente por mês no plano Grátis
+     */
+    public record Billing(@Valid @NotNull Asaas asaas,
+                          @NotNull java.math.BigDecimal monthlyPrice,
+                          @NotNull java.math.BigDecimal yearlyPrice,
+                          @Min(0) int freeMaxAccounts,
+                          @Min(0) int freeMaxGoals,
+                          @Min(0) int freeMaxAssistantQuestions) {
+    }
+
+    /**
+     * Asaas (gateway de pagamento). Sem {@code apiKey}, a cobrança fica desativada.
+     *
+     * @param baseUrl      sandbox: https://api-sandbox.asaas.com/v3 — produção: https://api.asaas.com/v3
+     * @param webhookToken token configurado no webhook do Asaas (cabeçalho asaas-access-token)
+     */
+    public record Asaas(String apiKey, @NotBlank String baseUrl, String webhookToken) {
+        public boolean enabled() {
+            return apiKey != null && !apiKey.isBlank();
+        }
+    }
 
     /**
      * Verificação em duas etapas (TOTP).
