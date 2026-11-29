@@ -87,3 +87,6 @@ nummia:
     # Senhas erradas seguidas que bloqueiam o login do e-mail, e por quanto tempo.
     max-failed-logins: ${LOGIN_MAX_FAILED_ATTEMPTS:5}
     lock-duration: ${LOGIN_LOCK_DURATION:15m}
+  turnstile:
+    # Secret key do Cloudflare Turnstile. Vazio = verificação anti-robô desativada.
+    secret-key: ${TURNSTILE_SECRET_KEY:}
