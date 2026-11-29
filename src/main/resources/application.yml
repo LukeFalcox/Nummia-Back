@@ -96,3 +96,16 @@ nummia:
     encryption-key: ${TWO_FACTOR_ENCRYPTION_KEY:}
     issuer: ${TWO_FACTOR_ISSUER:Nummia}
     challenge-ttl: ${TWO_FACTOR_CHALLENGE_TTL:5m}
+  billing:
+    asaas:
+      # Chave de API do Asaas. Vazia = cobrança desativada (todos ficam no plano Grátis).
+      api-key: ${ASAAS_API_KEY:}
+      # Sandbox: https://api-sandbox.asaas.com/v3 — Produção: https://api.asaas.com/v3
+      base-url: ${ASAAS_BASE_URL:https://api-sandbox.asaas.com/v3}
+      # Token do webhook (Asaas > Integrações > Webhooks), enviado no cabeçalho asaas-access-token.
+      webhook-token: ${ASAAS_WEBHOOK_TOKEN:}
+    monthly-price: ${PREMIUM_MONTHLY_PRICE:14.90}
+    yearly-price: ${PREMIUM_YEARLY_PRICE:149.00}
+    free-max-accounts: ${FREE_MAX_ACCOUNTS:2}
+    free-max-goals: ${FREE_MAX_GOALS:2}
+    free-max-assistant-questions: ${FREE_MAX_ASSISTANT_QUESTIONS:10}
