@@ -26,8 +26,19 @@ public record NummiaProperties(
         @Valid @NotNull Mail mail,
         @Valid @NotNull PasswordReset passwordReset,
         @Valid @NotNull AuthProtection authProtection,
-        @Valid @NotNull Turnstile turnstile
+        @Valid @NotNull Turnstile turnstile,
+        @Valid @NotNull TwoFactor twoFactor
 ) {
+
+    /**
+     * Verificação em duas etapas (TOTP).
+     *
+     * @param encryptionKey chave para criptografar os segredos TOTP no banco (vazia = derivada do JWT)
+     * @param issuer        nome mostrado no app autenticador
+     * @param challengeTtl  tempo para digitar o código depois de acertar a senha
+     */
+    public record TwoFactor(String encryptionKey, @NotBlank String issuer, @NotNull Duration challengeTtl) {
+    }
 
     /**
      * Cloudflare Turnstile (anti-robô) em login, cadastro e "esqueci minha senha".

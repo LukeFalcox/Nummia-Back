@@ -3,6 +3,8 @@ package com.devfalco.nummia.auth;
 import com.devfalco.nummia.auth.dto.AuthResponse;
 import com.devfalco.nummia.auth.dto.ForgotPasswordRequest;
 import com.devfalco.nummia.auth.dto.LoginRequest;
+import com.devfalco.nummia.auth.dto.LoginResponse;
+import com.devfalco.nummia.auth.dto.TwoFactorLoginRequest;
 import com.devfalco.nummia.auth.dto.RefreshRequest;
 import com.devfalco.nummia.auth.dto.RegisterRequest;
 import com.devfalco.nummia.auth.dto.ResetPasswordRequest;
@@ -35,10 +37,18 @@ public class AuthController {
         return service.register(request);
     }
 
-    @Operation(summary = "Autentica com e-mail e senha")
+    @Operation(summary = "Autentica com e-mail e senha",
+            description = "Sem 2FA, devolve os tokens. Com 2FA, devolve {twoFactorRequired, challengeToken, "
+                    + "expiresIn}; conclua em POST /api/auth/login/2fa.")
     @PostMapping("/login")
-    public AuthResponse login(@Valid @RequestBody LoginRequest request) {
+    public LoginResponse login(@Valid @RequestBody LoginRequest request) {
         return service.login(request);
+    }
+
+    @Operation(summary = "Segunda etapa do login: código do app autenticador ou de recuperação")
+    @PostMapping("/login/2fa")
+    public AuthResponse loginTwoFactor(@Valid @RequestBody TwoFactorLoginRequest request) {
+        return service.completeTwoFactorLogin(request.challengeToken(), request.code());
     }
 
     @Operation(summary = "Gera um novo access token a partir do refresh token (com rotação)")

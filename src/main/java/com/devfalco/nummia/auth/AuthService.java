@@ -3,6 +3,10 @@ package com.devfalco.nummia.auth;
 import com.devfalco.nummia.audit.AuditService;
 import com.devfalco.nummia.auth.dto.AuthResponse;
 import com.devfalco.nummia.auth.dto.LoginRequest;
+import com.devfalco.nummia.auth.dto.LoginResponse;
+import com.devfalco.nummia.auth.dto.TwoFactorChallengeResponse;
+import com.devfalco.nummia.twofactor.TwoFactorChallengeStore;
+import com.devfalco.nummia.twofactor.TwoFactorService;
 import com.devfalco.nummia.auth.dto.RegisterRequest;
 import com.devfalco.nummia.category.CategoryService;
 import com.devfalco.nummia.common.exception.ConflictException;
@@ -35,6 +39,8 @@ public class AuthService {
     private final AuditService audit;
     private final NummiaProperties properties;
     private final LoginAttemptService loginAttempts;
+    private final TwoFactorChallengeStore twoFactorChallenges;
+    private final TwoFactorService twoFactor;
 
     @Transactional
     public AuthResponse register(RegisterRequest req) {
@@ -52,8 +58,12 @@ public class AuthService {
         return issueTokens(user);
     }
 
+    /**
+     * Primeira etapa do login. Sem 2FA, devolve os tokens; com 2FA, devolve um desafio que deve
+     * ser concluído com o código do app em {@link #completeTwoFactorLogin}.
+     */
     @Transactional
-    public AuthResponse login(LoginRequest req) {
+    public LoginResponse login(LoginRequest req) {
         String email = normalize(req.email());
         loginAttempts.checkNotLocked(email);
         User user = users.findByEmailIgnoreCase(email).orElse(null);
@@ -62,7 +72,36 @@ public class AuthService {
             audit.log(user != null ? user.getId() : null, "LOGIN_FAILED");
             throw new UnauthorizedException("E-mail ou senha inválidos.");
         }
+        if (user.isTwoFactorEnabled()) {
+            // O contador de falhas só zera quando o código também estiver certo.
+            String challenge = twoFactorChallenges.create(user.getId(), email);
+            audit.log(user.getId(), "LOGIN_PASSWORD_OK_2FA_PENDING");
+            return new TwoFactorChallengeResponse(true, challenge, twoFactorChallenges.ttl().toSeconds());
+        }
         loginAttempts.reset(email);
+        audit.log(user.getId(), "LOGIN");
+        return issueTokens(user);
+    }
+
+    /** Segunda etapa do login: código do app autenticador ou código de recuperação. */
+    @Transactional
+    public AuthResponse completeTwoFactorLogin(String challengeToken, String code) {
+        TwoFactorChallengeStore.Challenge challenge = twoFactorChallenges.find(challengeToken)
+                .orElseThrow(() -> new UnauthorizedException(
+                        "A verificação expirou. Entre com seu e-mail e senha novamente."));
+        loginAttempts.checkNotLocked(challenge.email());
+        User user = users.findById(challenge.userId())
+                .filter(User::isTwoFactorEnabled)
+                .orElseThrow(() -> new UnauthorizedException(
+                        "A verificação expirou. Entre com seu e-mail e senha novamente."));
+        if (!twoFactor.verifyCode(user, code)) {
+            twoFactorChallenges.recordFailure(challengeToken);
+            loginAttempts.recordFailure(challenge.email());
+            audit.log(user.getId(), "LOGIN_2FA_FAILED");
+            throw new UnauthorizedException("Código inválido.");
+        }
+        twoFactorChallenges.remove(challengeToken);
+        loginAttempts.reset(challenge.email());
         audit.log(user.getId(), "LOGIN");
         return issueTokens(user);
     }

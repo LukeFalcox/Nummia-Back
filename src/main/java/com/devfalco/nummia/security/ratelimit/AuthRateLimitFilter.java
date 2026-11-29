@@ -44,6 +44,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
     /** Rota → limite por IP. */
     private final Map<String, FixedWindowCounter> limits = Map.of(
             "/api/auth/login", new FixedWindowCounter(10, Duration.ofMinutes(1)),
+            "/api/auth/login/2fa", new FixedWindowCounter(10, Duration.ofMinutes(1)),
             "/api/auth/reset-password", new FixedWindowCounter(10, Duration.ofMinutes(1)),
             "/api/auth/register", new FixedWindowCounter(10, Duration.ofHours(1)),
             "/api/auth/forgot-password", new FixedWindowCounter(5, Duration.ofMinutes(15)));

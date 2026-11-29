@@ -90,3 +90,9 @@ nummia:
   turnstile:
     # Secret key do Cloudflare Turnstile. Vazio = verificação anti-robô desativada.
     secret-key: ${TURNSTILE_SECRET_KEY:}
+  two-factor:
+    # Chave que criptografa os segredos TOTP no banco. Gere com: openssl rand -base64 32
+    # Vazia = derivada do JWT_SECRET (trocar o JWT_SECRET invalidaria as 2FA ativas).
+    encryption-key: ${TWO_FACTOR_ENCRYPTION_KEY:}
+    issuer: ${TWO_FACTOR_ISSUER:Nummia}
+    challenge-ttl: ${TWO_FACTOR_CHALLENGE_TTL:5m}

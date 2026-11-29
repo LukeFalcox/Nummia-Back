@@ -15,10 +15,12 @@ public record UserResponse(
         BigDecimal monthlyIncome,
         boolean aiAssistantEnabled,
         boolean notificationsEnabled,
+        boolean twoFactorEnabled,
         Instant createdAt
 ) {
     public static UserResponse from(User u) {
         return new UserResponse(u.getId(), u.getName(), u.getEmail(), u.getRole().name(), u.getCurrency(),
-                u.getMonthlyIncome(), u.isAiAssistantEnabled(), u.isNotificationsEnabled(), u.getCreatedAt());
+                u.getMonthlyIncome(), u.isAiAssistantEnabled(), u.isNotificationsEnabled(),
+                u.isTwoFactorEnabled(), u.getCreatedAt());
     }
 }
