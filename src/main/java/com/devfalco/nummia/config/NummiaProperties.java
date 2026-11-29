@@ -25,8 +25,19 @@ public record NummiaProperties(
         @NotBlank String frontendUrl,
         @Valid @NotNull Mail mail,
         @Valid @NotNull PasswordReset passwordReset,
-        @Valid @NotNull AuthProtection authProtection
+        @Valid @NotNull AuthProtection authProtection,
+        @Valid @NotNull Turnstile turnstile
 ) {
+
+    /**
+     * Cloudflare Turnstile (anti-robô) em login, cadastro e "esqueci minha senha".
+     * Vazio = desativado. A site key correspondente vai no front (VITE_TURNSTILE_SITE_KEY).
+     */
+    public record Turnstile(String secretKey) {
+        public boolean enabled() {
+            return secretKey != null && !secretKey.isBlank();
+        }
+    }
 
     /**
      * Proteção contra força bruta nas rotas de autenticação.
