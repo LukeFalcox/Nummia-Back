@@ -20,7 +20,7 @@ import java.util.stream.Collectors;
 @Component
 public class LocalAiClient implements AiClient {
 
-    private static final List<String> DEFAULT_SUGGESTIONS = List.of(
+    public static final List<String> DEFAULT_SUGGESTIONS = List.of(
             "Qual é o meu saldo?",
             "Quais foram meus maiores gastos este mês?",
             "Como estão meus orçamentos?",
