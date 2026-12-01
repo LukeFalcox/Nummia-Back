@@ -38,10 +38,10 @@ class LocalAiClientTest {
 
     @Test
     void understandsIntentsIgnoringAccents() {
-        assertThat(ask("Qual é o meu SALDO?")).contains("1500.00");
+        assertThat(ask("Qual é o meu SALDO?")).contains("1.500,00");
         assertThat(ask("onde gastei mais?")).contains("Moradia");
-        assertThat(ask("compare com o mês passado")).contains("+25.00%");
+        assertThat(ask("compare com o mês passado")).contains("+25%");
         assertThat(ask("como estão os orçamentos")).contains("não definiu orçamentos");
-        assertThat(ask("olá")).contains("Resumo de 2026-11");
+        assertThat(ask("olá")).contains("Resumo de novembro de 2026");
     }
 }

@@ -22,7 +22,7 @@ class AssistantIntegrationTest extends IntegrationTest {
         postJson(token, "/api/assistant/chat", "{\"message\":\"Qual é o meu saldo?\"}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.source").value("LOCAL"))
-                .andExpect(jsonPath("$.reply", containsString("1180.00")));
+                .andExpect(jsonPath("$.reply", containsString("1.180,00")));
 
         postJson(token, "/api/assistant/chat", "{\"message\":\"Onde eu mais gastei?\"}")
                 .andExpect(jsonPath("$.reply", containsString("Moradia")));

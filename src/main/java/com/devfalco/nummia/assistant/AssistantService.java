@@ -55,7 +55,7 @@ public class AssistantService {
     public ChatResponse chat(UUID userId, String message) {
         User user = users.get(userId);
         if (!user.isAiAssistantEnabled()) {
-            throw new BusinessException("O assistente de IA está desativado nas suas configurações.");
+            throw new BusinessException("O assistente está desativado nas suas configurações.");
         }
         plans.consumeAssistantQuestion(userId);
         List<AiRequest.HistoryItem> history = history(userId);
