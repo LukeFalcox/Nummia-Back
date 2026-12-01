@@ -122,20 +122,13 @@ public record NummiaProperties(
     }
 
     /**
-     * Provedor de IA do assistente. Com {@code anthropicApiKey} preenchida, usa o Claude;
-     * senão, o serviço externo em {@code webhookUrl} (n8n, LangGraph...); sem nenhum dos dois,
-     * respostas locais baseadas em regras.
+     * Serviço externo de IA (n8n, LangGraph, serviço Python...). Quando {@code webhookUrl}
+     * estiver vazio, o assistente usa respostas locais baseadas em regras.
      */
-    public record Ai(String anthropicApiKey, String model, String webhookUrl, String apiKey, Duration timeout,
-                     int historySize) {
+    public record Ai(String webhookUrl, String apiKey, Duration timeout, int historySize) {
         public Ai {
-            model = model == null || model.isBlank() ? "claude-haiku-5-5" : model;
             timeout = timeout == null ? Duration.ofSeconds(30) : timeout;
             historySize = historySize <= 0 ? 10 : historySize;
-        }
-
-        public boolean claudeEnabled() {
-            return anthropicApiKey != null && !anthropicApiKey.isBlank();
         }
 
         public boolean enabled() {

@@ -89,13 +89,6 @@
 			<version>${springdoc.version}</version>
 		</dependency>
 
-		<!-- SDK oficial da Anthropic: assistente com o Claude -->
-		<dependency>
-			<groupId>com.anthropic</groupId>
-			<artifactId>anthropic-java</artifactId>
-			<version>3.3.0</version>
-		</dependency>
-
 		<dependency>
 			<groupId>org.projectlombok</groupId>
 			<artifactId>lombok</artifactId>

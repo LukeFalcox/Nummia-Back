@@ -8,7 +8,13 @@ import com.devfalco.nummia.budget.dto.BudgetResponse;
 import com.devfalco.nummia.goal.dto.GoalResponse;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.text.Normalizer;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
@@ -20,7 +26,7 @@ import java.util.stream.Collectors;
 @Component
 public class LocalAiClient implements AiClient {
 
-    public static final List<String> DEFAULT_SUGGESTIONS = List.of(
+    private static final List<String> DEFAULT_SUGGESTIONS = List.of(
             "Qual é o meu saldo?",
             "Quais foram meus maiores gastos este mês?",
             "Como estão meus orçamentos?",
@@ -53,43 +59,43 @@ public class LocalAiClient implements AiClient {
 
     private String balance(FinancialContext ctx) {
         String perAccount = ctx.accounts().stream()
-                .map(a -> "• %s: R$ %s".formatted(a.name(), a.currentBalance()))
+                .map(a -> "• %s: R$ %s".formatted(a.name(), brl(a.currentBalance())))
                 .collect(Collectors.joining("\n"));
-        return "Seu saldo consolidado é de R$ %s.%s".formatted(ctx.summary().totalBalance(),
+        return "Seu saldo consolidado é de R$ %s.%s".formatted(brl(ctx.summary().totalBalance()),
                 perAccount.isEmpty() ? "" : "\n\n" + perAccount);
     }
 
     private String expenses(FinancialContext ctx) {
         FinancialSummary s = ctx.summary();
         if (s.expense().signum() == 0) {
-            return "Você ainda não registrou despesas em " + s.month() + ".";
+            return "Você ainda não registrou despesas em " + month(s.month()) + ".";
         }
-        return "Em %s você gastou R$ %s. Principais categorias:\n%s".formatted(s.month(), s.expense(),
+        return "Em %s você gastou R$ %s. Principais categorias:\n%s".formatted(month(s.month()), brl(s.expense()),
                 top(s.expensesByCategory()));
     }
 
     private String incomes(FinancialContext ctx) {
         FinancialSummary s = ctx.summary();
         if (s.income().signum() == 0) {
-            return "Nenhuma receita registrada em " + s.month() + ".";
+            return "Nenhuma receita registrada em " + month(s.month()) + ".";
         }
-        return "Em %s você recebeu R$ %s:\n%s".formatted(s.month(), s.income(), top(s.incomesByCategory()));
+        return "Em %s você recebeu R$ %s:\n%s".formatted(month(s.month()), brl(s.income()), top(s.incomesByCategory()));
     }
 
     private String comparison(FinancialContext ctx) {
         var c = ctx.comparison();
         StringBuilder sb = new StringBuilder("Despesas: R$ %s em %s contra R$ %s em %s"
-                .formatted(c.currentExpense(), c.currentMonth(), c.previousExpense(), c.previousMonth()));
+                .formatted(brl(c.currentExpense()), month(c.currentMonth()), brl(c.previousExpense()), month(c.previousMonth())));
         if (c.expenseChangePercentage() != null) {
             sb.append(" (").append(c.expenseChangePercentage().signum() >= 0 ? "+" : "")
-                    .append(c.expenseChangePercentage()).append("%)");
+                    .append(pct(c.expenseChangePercentage())).append("%)");
         }
         sb.append('.');
         List<CategoryComparison> rising = c.categories().stream()
                 .filter(x -> x.trend() == CategoryComparison.Trend.UP).limit(3).toList();
         if (!rising.isEmpty()) {
             sb.append("\n\nCategorias que mais aumentaram:\n");
-            rising.forEach(x -> sb.append("• %s: +R$ %s\n".formatted(x.name(), x.difference())));
+            rising.forEach(x -> sb.append("• %s: +R$ %s\n".formatted(x.name(), brl(x.difference()))));
         }
         return sb.toString().trim();
     }
@@ -121,18 +127,18 @@ public class LocalAiClient implements AiClient {
         FinancialSummary s = ctx.summary();
         return ("Resumo de %s: receitas de R$ %s, despesas de R$ %s e resultado de R$ %s. Saldo consolidado: R$ %s.\n\n"
                 + "Posso ajudar com saldo, gastos, orçamentos, metas, comparações entre meses e dicas de economia.")
-                .formatted(s.month(), s.income(), s.expense(), s.result(), s.totalBalance());
+                .formatted(month(s.month()), brl(s.income()), brl(s.expense()), brl(s.result()), brl(s.totalBalance()));
     }
 
     private static String top(List<CategoryShare> shares) {
         return shares.stream().limit(3)
-                .map(c -> "• %s: R$ %s (%s%%)".formatted(c.name(), c.total(), c.percentage()))
+                .map(c -> "• %s: R$ %s (%s%%)".formatted(c.name(), brl(c.total()), pct(c.percentage())))
                 .collect(Collectors.joining("\n"));
     }
 
     private static String goalLine(GoalResponse g) {
-        String line = "• %s: R$ %s de R$ %s (%s%%)".formatted(g.name(), g.currentAmount(), g.targetAmount(), g.progressPercentage());
-        return g.monthlyAmountNeeded() != null ? line + " — guarde R$ %s/mês para cumprir o prazo".formatted(g.monthlyAmountNeeded()) : line;
+        String line = "• %s: R$ %s de R$ %s (%s%%)".formatted(g.name(), brl(g.currentAmount()), brl(g.targetAmount()), pct(g.progressPercentage()));
+        return g.monthlyAmountNeeded() != null ? line + " — guarde R$ %s/mês para cumprir o prazo".formatted(brl(g.monthlyAmountNeeded())) : line;
     }
 
     private static String budgetLine(BudgetResponse b) {
@@ -141,8 +147,30 @@ public class LocalAiClient implements AiClient {
             case WARNING -> "atenção";
             case EXCEEDED -> "limite ultrapassado";
         };
-        return "• %s: R$ %s de R$ %s (%s%%) — %s".formatted(b.categoryName(), b.spent(), b.limitAmount(),
-                b.usedPercentage(), status);
+        return "• %s: R$ %s de R$ %s (%s%%) — %s".formatted(b.categoryName(), brl(b.spent()), brl(b.limitAmount()),
+                pct(b.usedPercentage()), status);
+    }
+
+    private static final Locale PT_BR = Locale.of("pt", "BR");
+    private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMMM 'de' yyyy", PT_BR);
+
+    /** Valor no formato brasileiro, ex.: 1.234,56. */
+    static String brl(BigDecimal value) {
+        if (value == null) return "0,00";
+        return new DecimalFormat("#,##0.00", DecimalFormatSymbols.getInstance(PT_BR))
+                .format(value.setScale(2, RoundingMode.HALF_UP));
+    }
+
+    /** Percentual sem casas desnecessárias, ex.: 25 ou 12,5. */
+    static String pct(BigDecimal value) {
+        if (value == null) return "0";
+        return new DecimalFormat("#,##0.#", DecimalFormatSymbols.getInstance(PT_BR))
+                .format(value.setScale(1, RoundingMode.HALF_UP));
+    }
+
+    /** Mês por extenso, ex.: novembro de 2026. */
+    static String month(YearMonth value) {
+        return value == null ? "" : value.format(MONTH);
     }
 
     private static boolean containsAny(String text, String... terms) {

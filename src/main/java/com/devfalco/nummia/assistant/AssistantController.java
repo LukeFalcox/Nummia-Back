@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-@Tag(name = "Assistente de IA", description = "Agente financeiro conversacional")
+@Tag(name = "Assistente", description = "Assistente financeiro conversacional")
 @RestController
 @RequestMapping("/api/assistant")
 @RequiredArgsConstructor
@@ -51,7 +51,7 @@ public class AssistantController {
         service.clear(currentUser.id());
     }
 
-    @Operation(summary = "Contexto financeiro que é compartilhado com a IA (transparência)")
+    @Operation(summary = "Contexto financeiro usado pelo assistente (transparência)")
     @GetMapping("/context")
     public FinancialContext context() {
         var userId = currentUser.id();
