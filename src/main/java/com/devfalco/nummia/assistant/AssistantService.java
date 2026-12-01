@@ -4,6 +4,7 @@ import com.devfalco.nummia.account.AccountService;
 import com.devfalco.nummia.analysis.AnalysisService;
 import com.devfalco.nummia.assistant.ai.AiReply;
 import com.devfalco.nummia.assistant.ai.AiRequest;
+import com.devfalco.nummia.assistant.ai.ClaudeAiClient;
 import com.devfalco.nummia.assistant.ai.FinancialContext;
 import com.devfalco.nummia.assistant.ai.LocalAiClient;
 import com.devfalco.nummia.assistant.ai.WebhookAiClient;
@@ -47,6 +48,7 @@ public class AssistantService {
     private final AccountService accounts;
     private final BudgetService budgets;
     private final GoalService goals;
+    private final ClaudeAiClient claudeClient;
     private final WebhookAiClient remoteClient;
     private final LocalAiClient localClient;
     private final NummiaProperties properties;
@@ -97,6 +99,14 @@ public class AssistantService {
     }
 
     private AiReply ask(AiRequest request) {
+        if (claudeClient.isEnabled()) {
+            try {
+                return claudeClient.chat(request);
+            } catch (RuntimeException e) {
+                log.warn("Claude indisponível, usando respostas locais: {}", e.getMessage());
+                return localClient.chat(request);
+            }
+        }
         if (remoteClient.isEnabled()) {
             try {
                 return remoteClient.chat(request);

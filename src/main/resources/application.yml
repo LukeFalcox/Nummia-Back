@@ -59,8 +59,11 @@ nummia:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   ai:
-    # URL do serviço de IA (ex.: webhook do n8n ou serviço Python/LangGraph).
-    # Vazio = assistente local baseado em regras.
+    # Chave da API do Claude (Anthropic). Preenchida = o assistente responde com o Claude.
+    anthropic-api-key: ${ANTHROPIC_API_KEY:}
+    model: ${AI_MODEL:claude-haiku-5-5}
+    # URL do serviço de IA (ex.: webhook do n8n ou serviço Python/LangGraph), usada sem a chave acima.
+    # Sem chave e sem URL = assistente local baseado em regras.
     webhook-url: ${AI_WEBHOOK_URL:}
     api-key: ${AI_API_KEY:}
     timeout: ${AI_TIMEOUT:30s}
