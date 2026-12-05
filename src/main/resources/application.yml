@@ -73,7 +73,7 @@ nummia:
   frontend-url: ${FRONTEND_URL:http://localhost:5173}
   mail:
     # SMTP: defina SPRING_MAIL_HOST, SPRING_MAIL_PORT, SPRING_MAIL_USERNAME e SPRING_MAIL_PASSWORD.
-    from: ${MAIL_FROM:Nummia <no-reply@nummia.app>}
+    from: ${MAIL_FROM:Nummia <no-reply@nummia.app.br>}
     # true = escreve o e-mail (com o link) no log quando não há SMTP. Só para desenvolvimento.
     log-links: ${MAIL_LOG_LINKS:false}
   password-reset:
