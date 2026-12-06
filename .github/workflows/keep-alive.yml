@@ -4,6 +4,9 @@ name: Keep-alive (Render Free)
 # Este job chama o health check a cada 10 min para manter a API acordada.
 # Obs.: o GitHub pode atrasar execuções agendadas em horários de pico, e
 # desativa workflows agendados após 60 dias sem commits no repositório.
+# Na prática ele pulou quase todas (2 execuções em 15 h em 06/12/2026), então o
+# keep-alive principal é o Cloudflare Worker em infra/keep-alive-worker (cron a
+# cada 5 min). Este workflow fica como reserva.
 
 on:
   schedule:
