@@ -28,6 +28,11 @@ spring:
       enabled: true
   web:
     locale: pt_BR
+  servlet:
+    multipart:
+      # Extratos bancários (importação de OFX/CSV).
+      max-file-size: 2MB
+      max-request-size: 3MB
 
 server:
   port: ${PORT:8080}
@@ -109,3 +114,5 @@ nummia:
     free-max-accounts: ${FREE_MAX_ACCOUNTS:2}
     free-max-goals: ${FREE_MAX_GOALS:2}
     free-max-assistant-questions: ${FREE_MAX_ASSISTANT_QUESTIONS:10}
+    # Importações de extrato (OFX/CSV) por mês no plano Grátis. 0 = só Premium.
+    free-max-imports: ${FREE_MAX_IMPORTS:1}

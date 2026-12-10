@@ -57,7 +57,7 @@ public class BillingService {
         return new PlanOverviewResponse(plans.plan(userId), info, plans.usage(userId),
                 new PlanOverviewResponse.Prices(billing.monthlyPrice(), billing.yearlyPrice()),
                 new PlanOverviewResponse.FreeLimits(billing.freeMaxAccounts(), billing.freeMaxGoals(),
-                        billing.freeMaxAssistantQuestions()),
+                        billing.freeMaxAssistantQuestions(), billing.freeMaxImports()),
                 asaas.enabled());
     }
 

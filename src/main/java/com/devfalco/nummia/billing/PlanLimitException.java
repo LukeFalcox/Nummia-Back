@@ -10,7 +10,7 @@ public class PlanLimitException extends RuntimeException {
         this.limit = limit;
     }
 
-    /** ACCOUNTS, GOALS ou ASSISTANT_QUESTIONS. */
+    /** ACCOUNTS, GOALS, ASSISTANT_QUESTIONS ou IMPORTS. */
     public String getLimit() {
         return limit;
     }

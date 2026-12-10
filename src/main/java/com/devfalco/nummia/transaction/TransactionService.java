@@ -81,6 +81,26 @@ public class TransactionService {
         audit.log(userId, "TRANSACTION_DELETED", "Transaction", id, t.getType() + " " + t.getAmount());
     }
 
+    /** Grava vários lançamentos de uma vez (importação de extrato). */
+    @Transactional
+    public int createAll(UUID userId, List<TransactionRequest> requests) {
+        List<Transaction> created = requests.stream().map(req -> {
+            Transaction t = new Transaction();
+            t.setUserId(userId);
+            apply(userId, t, req);
+            return t;
+        }).toList();
+        repository.saveAll(created);
+        audit.log(userId, "TRANSACTIONS_IMPORTED", "Transaction", null, created.size() + " movimentações");
+        // Um aviso de orçamento por categoria e mês basta.
+        created.stream()
+                .filter(t -> t.getType() == TransactionType.EXPENSE && t.getCategory() != null)
+                .map(t -> new TransactionChangedEvent(userId, t.getCategory().getId(), t.getDate().withDayOfMonth(1)))
+                .distinct()
+                .forEach(events::publishEvent);
+        return created.size();
+    }
+
     private Transaction get(UUID userId, UUID id) {
         return repository.findByIdAndUserId(id, userId).orElseThrow(() -> NotFoundException.of("Movimentação"));
     }

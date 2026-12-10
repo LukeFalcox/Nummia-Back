@@ -48,6 +48,12 @@ public class GlobalExceptionHandler {
         return problem(HttpStatus.UNAUTHORIZED, "Não autorizado", ex.getMessage());
     }
 
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    ProblemDetail uploadTooLarge(org.springframework.web.multipart.MaxUploadSizeExceededException ex) {
+        return problem(HttpStatus.CONTENT_TOO_LARGE, "Arquivo muito grande",
+                "O arquivo passa de 2 MB. Exporte um período menor.");
+    }
+
     @ExceptionHandler(com.devfalco.nummia.billing.PlanLimitException.class)
     ProblemDetail planLimit(com.devfalco.nummia.billing.PlanLimitException ex) {
         ProblemDetail pd = problem(HttpStatus.PAYMENT_REQUIRED, "Limite do plano Grátis", ex.getMessage());

@@ -77,15 +77,48 @@ public class PlanService {
         assistantUsage.save(usage);
     }
 
+    /** Antes de ler um extrato: no plano Grátis, avisa logo se a cota do mês acabou. */
+    @Transactional(readOnly = true)
+    public void checkCanImport(UUID userId) {
+        int max = properties.billing().freeMaxImports();
+        if (!isPremium(userId) && monthlyUsage(userId).getImports() >= max) {
+            throw importLimit(max);
+        }
+    }
+
+    /** Registra uma importação de extrato; no plano Grátis, respeita o limite mensal. */
+    @Transactional
+    public void consumeImport(UUID userId) {
+        AssistantUsage usage = monthlyUsage(userId);
+        int max = properties.billing().freeMaxImports();
+        if (!isPremium(userId) && usage.getImports() >= max) {
+            throw importLimit(max);
+        }
+        usage.setImports(usage.getImports() + 1);
+        assistantUsage.save(usage);
+    }
+
+    private AssistantUsage monthlyUsage(UUID userId) {
+        AssistantUsage.Key key = new AssistantUsage.Key(userId, YearMonth.now(ZONE).toString());
+        return assistantUsage.findById(key).orElseGet(() -> new AssistantUsage(key));
+    }
+
+    private static PlanLimitException importLimit(int max) {
+        return new PlanLimitException("IMPORTS", max == 0
+                ? "Importar extratos é um recurso do Premium. Assine para importar sem limite."
+                : "O plano Grátis permite %d importação%s de extrato por mês. Assine o Premium para importar sem limite."
+                        .formatted(max, max == 1 ? "" : "ões"));
+    }
+
     @Transactional(readOnly = true)
     public Usage usage(UUID userId) {
         boolean premium = isPremium(userId);
         var billing = properties.billing();
-        int questions = assistantUsage.findById(new AssistantUsage.Key(userId, YearMonth.now(ZONE).toString()))
-                .map(AssistantUsage::getQuestions).orElse(0);
+        AssistantUsage month = monthlyUsage(userId);
         return new Usage(
                 new LimitUsage(accounts.countByUserIdAndArchivedFalse(userId), premium ? null : billing.freeMaxAccounts()),
                 new LimitUsage(goals.countByUserIdAndStatus(userId, GoalStatus.ACTIVE), premium ? null : billing.freeMaxGoals()),
-                new LimitUsage(questions, premium ? null : billing.freeMaxAssistantQuestions()));
+                new LimitUsage(month.getQuestions(), premium ? null : billing.freeMaxAssistantQuestions()),
+                new LimitUsage(month.getImports(), premium ? null : billing.freeMaxImports()));
     }
 }
