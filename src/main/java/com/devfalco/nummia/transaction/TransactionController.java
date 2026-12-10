@@ -57,6 +57,25 @@ public class TransactionController {
         return service.search(currentUser.id(), filter, pageable);
     }
 
+    @Operation(summary = "Exporta as movimentações (com os mesmos filtros da listagem) em CSV")
+    @GetMapping(value = "/export", produces = "text/csv")
+    public org.springframework.http.ResponseEntity<byte[]> export(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) TransactionType type,
+            @RequestParam(required = false) UUID accountId,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) String search) {
+        var filter = new TransactionFilter(from, to, type, accountId, categoryId, null, null, null, search);
+        byte[] csv = service.exportCsv(currentUser.id(), filter);
+        String name = "nummia-movimentacoes-" + LocalDate.now() + ".csv";
+        return org.springframework.http.ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        org.springframework.http.ContentDisposition.attachment().filename(name).build().toString())
+                .contentType(new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
+                .body(csv);
+    }
+
     @GetMapping("/{id}")
     public TransactionResponse find(@PathVariable UUID id) {
         return service.find(currentUser.id(), id);
