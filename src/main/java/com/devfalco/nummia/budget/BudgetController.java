@@ -37,34 +37,34 @@ public class BudgetController {
     @Operation(summary = "Lista orçamentos do mês (yyyy-MM; padrão: mês atual) com valores gastos")
     @GetMapping
     public List<BudgetResponse> list(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return service.list(currentUser.id(), month);
+        return service.list(currentUser.dataOwnerId(), month);
     }
 
     @GetMapping("/{id}")
     public BudgetResponse find(@PathVariable UUID id) {
-        return service.find(currentUser.id(), id);
+        return service.find(currentUser.dataOwnerId(), id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public BudgetResponse create(@Valid @RequestBody BudgetRequest request) {
-        return service.create(currentUser.id(), request);
+        return service.create(currentUser.dataOwnerId(), request);
     }
 
     @PutMapping("/{id}")
     public BudgetResponse update(@PathVariable UUID id, @Valid @RequestBody BudgetRequest request) {
-        return service.update(currentUser.id(), id, request);
+        return service.update(currentUser.dataOwnerId(), id, request);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id) {
-        service.delete(currentUser.id(), id);
+        service.delete(currentUser.dataOwnerId(), id);
     }
 
     @Operation(summary = "Copia os orçamentos de um mês para outro")
     @PostMapping("/copy")
     public List<BudgetResponse> copy(@Valid @RequestBody CopyBudgetsRequest request) {
-        return service.copy(currentUser.id(), request.from(), request.to());
+        return service.copy(currentUser.dataOwnerId(), request.from(), request.to());
     }
 }

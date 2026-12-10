@@ -54,7 +54,7 @@ public class TransactionController {
         var filter = new TransactionFilter(from, to, type, accountId, categoryId, minAmount, maxAmount, recurring, search);
         var pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100),
                 Sort.by(Sort.Order.desc("date"), Sort.Order.desc("createdAt")));
-        return service.search(currentUser.id(), filter, pageable);
+        return service.search(currentUser.dataOwnerId(), filter, pageable);
     }
 
     @Operation(summary = "Exporta as movimentações (com os mesmos filtros da listagem) em CSV")
@@ -67,7 +67,7 @@ public class TransactionController {
             @RequestParam(required = false) UUID categoryId,
             @RequestParam(required = false) String search) {
         var filter = new TransactionFilter(from, to, type, accountId, categoryId, null, null, null, search);
-        byte[] csv = service.exportCsv(currentUser.id(), filter);
+        byte[] csv = service.exportCsv(currentUser.dataOwnerId(), filter);
         String name = "nummia-movimentacoes-" + LocalDate.now() + ".csv";
         return org.springframework.http.ResponseEntity.ok()
                 .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
@@ -78,24 +78,24 @@ public class TransactionController {
 
     @GetMapping("/{id}")
     public TransactionResponse find(@PathVariable UUID id) {
-        return service.find(currentUser.id(), id);
+        return service.find(currentUser.dataOwnerId(), id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public TransactionResponse create(@Valid @RequestBody TransactionRequest request) {
-        return service.create(currentUser.id(), request);
+        return service.create(currentUser.dataOwnerId(), request);
     }
 
     @PutMapping("/{id}")
     public TransactionResponse update(@PathVariable UUID id, @Valid @RequestBody TransactionRequest request) {
-        return service.update(currentUser.id(), id, request);
+        return service.update(currentUser.dataOwnerId(), id, request);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id,
                        @RequestParam(defaultValue = "THIS") TransactionService.DeleteScope scope) {
-        service.delete(currentUser.id(), id, scope);
+        service.delete(currentUser.dataOwnerId(), id, scope);
     }
 }

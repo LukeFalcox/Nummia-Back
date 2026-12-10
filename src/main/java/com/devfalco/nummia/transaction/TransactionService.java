@@ -33,6 +33,7 @@ public class TransactionService {
     private final CategoryService categories;
     private final ApplicationEventPublisher events;
     private final AuditService audit;
+    private final com.devfalco.nummia.security.CurrentUser currentUser;
 
     @Transactional(readOnly = true)
     public PageResponse<TransactionResponse> search(UUID userId, TransactionFilter filter, Pageable pageable) {
@@ -78,6 +79,7 @@ public class TransactionService {
         }
         Transaction t = new Transaction();
         t.setUserId(userId);
+        t.setCreatedBy(currentUser.idOrNull());
         apply(userId, t, req);
         repository.save(t);
         audit.log(userId, "TRANSACTION_CREATED", "Transaction", t.getId(), t.getType() + " " + t.getAmount());
@@ -148,6 +150,7 @@ public class TransactionService {
                     null, req.categoryId(), req.notes(), false, null);
             Transaction t = new Transaction();
             t.setUserId(userId);
+            t.setCreatedBy(currentUser.idOrNull());
             apply(userId, t, single);
             t.setInstallmentGroup(group);
             t.setInstallmentNumber(i);
@@ -166,6 +169,7 @@ public class TransactionService {
         List<Transaction> created = requests.stream().map(req -> {
             Transaction t = new Transaction();
             t.setUserId(userId);
+            t.setCreatedBy(currentUser.idOrNull());
             apply(userId, t, req);
             return t;
         }).toList();

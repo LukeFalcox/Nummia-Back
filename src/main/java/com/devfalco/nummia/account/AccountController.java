@@ -38,42 +38,42 @@ public class AccountController {
             @PathVariable UUID id,
             @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(pattern = "yyyy-MM")
             java.time.YearMonth month) {
-        return invoices.invoice(currentUser.id(), id, month);
+        return invoices.invoice(currentUser.dataOwnerId(), id, month);
     }
 
     @Operation(summary = "Totais da fatura aberta e das próximas (inclui parcelas futuras)")
     @GetMapping("/{id}/invoices")
     public List<com.devfalco.nummia.account.invoice.InvoiceResponse> upcomingInvoices(
             @PathVariable UUID id, @RequestParam(defaultValue = "12") int count) {
-        return invoices.upcoming(currentUser.id(), id, count);
+        return invoices.upcoming(currentUser.dataOwnerId(), id, count);
     }
 
     @Operation(summary = "Lista contas com saldo atual")
     @GetMapping
     public List<AccountResponse> list(@RequestParam(defaultValue = "false") boolean includeArchived) {
-        return service.list(currentUser.id(), includeArchived);
+        return service.list(currentUser.dataOwnerId(), includeArchived);
     }
 
     @GetMapping("/{id}")
     public AccountResponse find(@PathVariable UUID id) {
-        return service.find(currentUser.id(), id);
+        return service.find(currentUser.dataOwnerId(), id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public AccountResponse create(@Valid @RequestBody AccountRequest request) {
-        return service.create(currentUser.id(), request);
+        return service.create(currentUser.dataOwnerId(), request);
     }
 
     @PutMapping("/{id}")
     public AccountResponse update(@PathVariable UUID id, @Valid @RequestBody AccountRequest request) {
-        return service.update(currentUser.id(), id, request);
+        return service.update(currentUser.dataOwnerId(), id, request);
     }
 
     @Operation(summary = "Exclui uma conta sem movimentações")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id) {
-        service.delete(currentUser.id(), id);
+        service.delete(currentUser.dataOwnerId(), id);
     }
 }

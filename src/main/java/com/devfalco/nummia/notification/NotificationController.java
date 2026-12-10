@@ -33,28 +33,28 @@ public class NotificationController {
     public PageResponse<NotificationResponse> list(@RequestParam(defaultValue = "false") boolean unreadOnly,
                                                    @RequestParam(defaultValue = "0") int page,
                                                    @RequestParam(defaultValue = "20") int size) {
-        return service.list(currentUser.id(), unreadOnly, PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100)));
+        return service.list(currentUser.dataOwnerId(), unreadOnly, PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100)));
     }
 
     @Operation(summary = "Quantidade de notificações não lidas")
     @GetMapping("/unread-count")
     public Map<String, Long> unreadCount() {
-        return Map.of("count", service.unreadCount(currentUser.id()));
+        return Map.of("count", service.unreadCount(currentUser.dataOwnerId()));
     }
 
     @PatchMapping("/{id}/read")
     public NotificationResponse markRead(@PathVariable UUID id) {
-        return service.markRead(currentUser.id(), id);
+        return service.markRead(currentUser.dataOwnerId(), id);
     }
 
     @PatchMapping("/read-all")
     public Map<String, Integer> markAllRead() {
-        return Map.of("updated", service.markAllRead(currentUser.id()));
+        return Map.of("updated", service.markAllRead(currentUser.dataOwnerId()));
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id) {
-        service.delete(currentUser.id(), id);
+        service.delete(currentUser.dataOwnerId(), id);
     }
 }
