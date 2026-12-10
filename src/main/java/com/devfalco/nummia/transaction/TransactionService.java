@@ -110,9 +110,9 @@ public class TransactionService {
         t.setType(req.type());
         t.setAmount(Money.of(req.amount()));
         t.setDescription(req.description().trim());
-        t.setDate(req.date());
         t.setNotes(req.notes());
-        t.setRecurring(Boolean.TRUE.equals(req.recurring()));
+        // também define a data (precisa comparar com a data anterior)
+        applyRecurrence(t, Boolean.TRUE.equals(req.recurring()), req.date());
         t.setAccount(account);
 
         if (req.type() == TransactionType.TRANSFER) {
@@ -136,6 +136,27 @@ public class TransactionService {
             t.setCategory(category);
             t.setDestinationAccount(null);
         }
+    }
+
+    /**
+     * Ao marcar como recorrente, a movimentação vira a "cabeça" da série e o próximo mês é lançado
+     * sozinho. Desmarcar encerra a série. Editar uma cópia antiga que continua recorrente não cria
+     * outra série.
+     */
+    private static void applyRecurrence(Transaction t, boolean recurring, java.time.LocalDate date) {
+        boolean wasRecurring = t.isRecurring();
+        boolean wasHead = t.getNextOccurrence() != null;
+        t.setRecurring(recurring);
+        if (!recurring) {
+            t.setNextOccurrence(null);
+            t.setRecurrenceDay(null);
+        } else if (!wasRecurring || wasHead) {
+            int day = wasHead && t.getRecurrenceDay() != null && date.equals(t.getDate())
+                    ? t.getRecurrenceDay() : date.getDayOfMonth();
+            t.setRecurrenceDay(day);
+            t.setNextOccurrence(Recurrence.next(date, day));
+        }
+        t.setDate(date);
     }
 
     private void publish(Transaction t) {

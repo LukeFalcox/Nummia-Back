@@ -63,4 +63,15 @@ public class Transaction extends BaseEntity {
 
     @Column(nullable = false)
     private boolean recurring;
+
+    /**
+     * Só na movimentação mais recente de uma série recorrente: quando lançar a próxima. Ao lançar,
+     * a nova movimentação passa a ser a "cabeça" da série e esta fica com null.
+     */
+    @Column(name = "next_occurrence")
+    private java.time.LocalDate nextOccurrence;
+
+    /** Dia do mês da série (1 a 31), para não "andar" nos meses mais curtos. */
+    @Column(name = "recurrence_day")
+    private Integer recurrenceDay;
 }
