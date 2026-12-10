@@ -43,6 +43,23 @@ public class TransactionService {
         return PageResponse.of(page, TransactionResponse::from);
     }
 
+    /** No máximo este número de movimentações por exportação. */
+    public static final int MAX_EXPORT = 50_000;
+
+    /** CSV com as movimentações do filtro (todas, se não houver filtro), da mais antiga para a mais recente. */
+    @Transactional
+    public byte[] exportCsv(UUID userId, TransactionFilter filter) {
+        if (filter.from() != null && filter.to() != null && filter.from().isAfter(filter.to())) {
+            throw new BusinessException("A data inicial deve ser anterior à data final.");
+        }
+        var pageable = PageRequest.of(0, MAX_EXPORT,
+                org.springframework.data.domain.Sort.by("date", "createdAt"));
+        List<Transaction> list = repository.findAll(TransactionSpecifications.matching(userId, filter), pageable)
+                .getContent();
+        audit.log(userId, "TRANSACTIONS_EXPORTED", "Transaction", null, list.size() + " movimentações");
+        return TransactionCsvExporter.export(list);
+    }
+
     @Transactional(readOnly = true)
     public TransactionResponse find(UUID userId, UUID id) {
         return TransactionResponse.from(get(userId, id));
