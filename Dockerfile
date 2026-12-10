@@ -14,5 +14,6 @@ COPY --from=build /app/target/nummia-*.jar app.jar
 USER nummia
 EXPOSE 8080
 ENV SPRING_PROFILES_ACTIVE=prod \
+    TZ=America/Sao_Paulo \
     JAVA_OPTS="-XX:MaxRAMPercentage=75"
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
