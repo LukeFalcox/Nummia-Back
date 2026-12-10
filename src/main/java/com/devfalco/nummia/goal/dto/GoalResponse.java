@@ -20,6 +20,10 @@ public record GoalResponse(
         BigDecimal monthlyAmountNeeded,
         GoalStatus status,
         String icon,
-        String color
+        String color,
+        /** Aporte automático: valor, dia do mês e a data do próximo. */
+        BigDecimal autoAmount,
+        Integer autoDay,
+        LocalDate nextAutoDate
 ) {
 }

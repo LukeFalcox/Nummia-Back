@@ -47,4 +47,16 @@ public class Goal extends BaseEntity {
 
     @Column(length = 7)
     private String color;
+
+    /** Aporte automático: valor guardado todo mês (null = desligado). */
+    @Column(name = "auto_amount", precision = 15, scale = 2)
+    private BigDecimal autoAmount;
+
+    /** Dia do mês do aporte automático (1 a 31). */
+    @Column(name = "auto_day")
+    private Integer autoDay;
+
+    /** Próximo aporte automático. */
+    @Column(name = "next_auto_date")
+    private LocalDate nextAutoDate;
 }
