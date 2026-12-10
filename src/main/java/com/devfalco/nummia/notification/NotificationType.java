@@ -6,6 +6,7 @@ public enum NotificationType {
     GOAL_NEAR,
     GOAL_COMPLETED,
     RECURRING_EXPENSE,
+    RECURRING_CREATED,
     MONTHLY_SUMMARY,
     INSIGHT
 }

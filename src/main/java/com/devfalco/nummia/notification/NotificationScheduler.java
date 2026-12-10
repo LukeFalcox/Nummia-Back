@@ -24,6 +24,8 @@ import java.util.UUID;
 public class NotificationScheduler {
 
     private static final int RECURRING_REMINDER_DAYS = 3;
+    private static final java.time.format.DateTimeFormatter BR_DATE =
+            java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final UserRepository users;
     private final TransactionRepository transactions;
@@ -74,19 +76,14 @@ public class NotificationScheduler {
 
     @Transactional
     public void sendRecurringReminders(UUID userId, LocalDate today) {
-        YearMonth lastMonth = YearMonth.from(today).minusMonths(1);
-        YearMonth current = YearMonth.from(today);
-        for (Transaction t : transactions.findRecurringExpenses(userId, Periods.start(lastMonth), Periods.end(lastMonth))) {
-            int day = Math.min(t.getDate().getDayOfMonth(), current.lengthOfMonth());
-            LocalDate due = current.atDay(day);
-            long daysUntil = due.toEpochDay() - today.toEpochDay();
-            if (daysUntil >= 0 && daysUntil <= RECURRING_REMINDER_DAYS) {
-                notifications.notify(userId, NotificationType.RECURRING_EXPENSE, Severity.INFO,
-                        "Despesa recorrente: " + t.getDescription(),
-                        "A despesa \"%s\" (R$ %s) costuma ocorrer por volta de %s.".formatted(
-                                t.getDescription(), t.getAmount(), due),
-                        "recurring:" + t.getId() + ":" + current);
-            }
+        for (Transaction t : transactions.findUpcomingRecurringExpenses(userId, today.plusDays(1),
+                today.plusDays(RECURRING_REMINDER_DAYS))) {
+            LocalDate due = t.getNextOccurrence();
+            notifications.notify(userId, NotificationType.RECURRING_EXPENSE, Severity.INFO,
+                    "Despesa recorrente: " + t.getDescription(),
+                    "A despesa \"%s\" (R$ %s) será lançada automaticamente em %s. Confira se há saldo na conta."
+                            .formatted(t.getDescription(), t.getAmount(), due.format(BR_DATE)),
+                    "recurring:" + t.getId() + ":" + due);
         }
     }
 }

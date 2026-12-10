@@ -101,4 +101,15 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
             where t.userId = :userId and t.category is not null
             order by t.date desc, t.createdAt desc""")
     List<Transaction> findCategorized(UUID userId, Pageable pageable);
+
+    /** Séries recorrentes com lançamento vencido (até a data informada). */
+    @Query("select t.id from Transaction t where t.nextOccurrence <= :date")
+    List<UUID> findDueRecurringIds(LocalDate date);
+
+    /** Despesas recorrentes que serão lançadas no período (para lembrar o usuário antes). */
+    @Query("""
+            select t from Transaction t
+            where t.userId = :userId and t.nextOccurrence between :from and :to
+              and t.type = com.devfalco.nummia.transaction.TransactionType.EXPENSE""")
+    List<Transaction> findUpcomingRecurringExpenses(UUID userId, LocalDate from, LocalDate to);
 }
