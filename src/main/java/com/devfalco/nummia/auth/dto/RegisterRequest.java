@@ -10,6 +10,8 @@ public record RegisterRequest(
         @NotBlank @Email @Size(max = 160) String email,
         @NotBlank @Size(min = 8, max = 72)
         @Pattern(regexp = "^(?=.*[A-Za-z])(?=.*\\d).+$", message = "A senha deve conter letras e números")
-        String password
+        String password,
+        /** Opcional: origem do cadastro (UTM). */
+        SignupSource source
 ) {
 }
