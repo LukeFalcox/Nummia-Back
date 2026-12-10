@@ -40,6 +40,14 @@ public class FinancialAccount extends BaseEntity {
     @Column(name = "credit_limit", precision = 15, scale = 2)
     private BigDecimal creditLimit;
 
+    /** Cartão de crédito: dia do fechamento da fatura (compras a partir dele vão para a próxima). */
+    @Column(name = "closing_day")
+    private Integer closingDay;
+
+    /** Cartão de crédito: dia do vencimento da fatura. */
+    @Column(name = "due_day")
+    private Integer dueDay;
+
     @Column(length = 7)
     private String color;
 

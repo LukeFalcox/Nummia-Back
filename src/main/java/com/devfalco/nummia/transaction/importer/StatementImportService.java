@@ -80,7 +80,7 @@ public class StatementImportService {
                         throw new BusinessException("A importação aceita apenas receitas e despesas.");
                     }
                     return new TransactionRequest(i.type(), i.amount(), i.description(), i.date(),
-                            request.accountId(), null, i.categoryId(), null, false);
+                            request.accountId(), null, i.categoryId(), null, false, null);
                 })
                 .toList();
         return new ImportResult(transactionService.createAll(userId, requests));

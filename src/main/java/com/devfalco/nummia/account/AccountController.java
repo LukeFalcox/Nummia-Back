@@ -30,6 +30,23 @@ public class AccountController {
 
     private final AccountService service;
     private final CurrentUser currentUser;
+    private final com.devfalco.nummia.account.invoice.CardInvoiceService invoices;
+
+    @Operation(summary = "Fatura do cartão no mês do vencimento (yyyy-MM); sem mês, a fatura aberta hoje")
+    @GetMapping("/{id}/invoice")
+    public com.devfalco.nummia.account.invoice.InvoiceResponse invoice(
+            @PathVariable UUID id,
+            @RequestParam(required = false) @org.springframework.format.annotation.DateTimeFormat(pattern = "yyyy-MM")
+            java.time.YearMonth month) {
+        return invoices.invoice(currentUser.id(), id, month);
+    }
+
+    @Operation(summary = "Totais da fatura aberta e das próximas (inclui parcelas futuras)")
+    @GetMapping("/{id}/invoices")
+    public List<com.devfalco.nummia.account.invoice.InvoiceResponse> upcomingInvoices(
+            @PathVariable UUID id, @RequestParam(defaultValue = "12") int count) {
+        return invoices.upcoming(currentUser.id(), id, count);
+    }
 
     @Operation(summary = "Lista contas com saldo atual")
     @GetMapping

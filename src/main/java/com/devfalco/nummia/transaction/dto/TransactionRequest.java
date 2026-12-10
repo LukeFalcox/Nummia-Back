@@ -21,6 +21,9 @@ public record TransactionRequest(
         UUID destinationAccountId,
         UUID categoryId,
         @Size(max = 500) String notes,
-        Boolean recurring
+        Boolean recurring,
+        /** Só na criação de despesas: divide o valor total em parcelas mensais (2 a 48). */
+        @jakarta.validation.constraints.Min(value = 1, message = "Parcelas devem ser de 1 a 48")
+        @jakarta.validation.constraints.Max(value = 48, message = "Parcelas devem ser de 1 a 48") Integer installments
 ) {
 }

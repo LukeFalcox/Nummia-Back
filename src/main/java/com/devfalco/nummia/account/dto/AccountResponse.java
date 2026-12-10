@@ -15,10 +15,12 @@ public record AccountResponse(
         BigDecimal currentBalance,
         BigDecimal creditLimit,
         String color,
-        boolean archived
+        boolean archived,
+        Integer closingDay,
+        Integer dueDay
 ) {
     public static AccountResponse from(FinancialAccount a, BigDecimal currentBalance) {
         return new AccountResponse(a.getId(), a.getName(), a.getType(), a.getInstitution(), a.getInitialBalance(),
-                currentBalance, a.getCreditLimit(), a.getColor(), a.isArchived());
+                currentBalance, a.getCreditLimit(), a.getColor(), a.isArchived(), a.getClosingDay(), a.getDueDay());
     }
 }

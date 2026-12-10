@@ -118,5 +118,8 @@ public class AccountService {
         a.setCreditLimit(req.creditLimit());
         a.setColor(req.color());
         if (req.archived() != null) a.setArchived(req.archived());
+        boolean card = req.type() == AccountType.CREDIT_CARD;
+        a.setClosingDay(card ? req.closingDay() : null);
+        a.setDueDay(card ? req.dueDay() : null);
     }
 }

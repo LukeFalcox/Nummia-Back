@@ -21,6 +21,10 @@ public record TransactionResponse(
         boolean recurring,
         /** Próximo lançamento automático (só na movimentação mais recente da série). */
         LocalDate nextOccurrence,
+        /** Compra parcelada: grupo, número da parcela e total de parcelas. */
+        UUID installmentGroup,
+        Integer installmentNumber,
+        Integer installmentTotal,
         Instant createdAt
 ) {
     public record Ref(UUID id, String name) {
@@ -37,6 +41,7 @@ public record TransactionResponse(
                 new Ref(t.getAccount().getId(), t.getAccount().getName()),
                 dest == null ? null : new Ref(dest.getId(), dest.getName()),
                 cat == null ? null : new CategoryRef(cat.getId(), cat.getName(), cat.getColor(), cat.getIcon()),
-                t.getNotes(), t.isRecurring(), t.getNextOccurrence(), t.getCreatedAt());
+                t.getNotes(), t.isRecurring(), t.getNextOccurrence(),
+                t.getInstallmentGroup(), t.getInstallmentNumber(), t.getInstallmentTotal(), t.getCreatedAt());
     }
 }

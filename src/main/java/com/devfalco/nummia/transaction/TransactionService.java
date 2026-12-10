@@ -67,12 +67,15 @@ public class TransactionService {
 
     @Transactional(readOnly = true)
     public List<TransactionResponse> recent(UUID userId, int limit) {
-        return repository.findRecent(userId, PageRequest.of(0, limit)).stream()
+        return repository.findRecent(userId, java.time.LocalDate.now(), PageRequest.of(0, limit)).stream()
                 .map(TransactionResponse::from).toList();
     }
 
     @Transactional
     public TransactionResponse create(UUID userId, TransactionRequest req) {
+        if (req.installments() != null && req.installments() > 1) {
+            return createInstallments(userId, req);
+        }
         Transaction t = new Transaction();
         t.setUserId(userId);
         apply(userId, t, req);
@@ -85,6 +88,9 @@ public class TransactionService {
     @Transactional
     public TransactionResponse update(UUID userId, UUID id, TransactionRequest req) {
         Transaction t = get(userId, id);
+        if (t.getInstallmentGroup() != null && Boolean.TRUE.equals(req.recurring())) {
+            throw new BusinessException("Uma parcela não pode ser recorrente.");
+        }
         apply(userId, t, req);
         audit.log(userId, "TRANSACTION_UPDATED", "Transaction", t.getId(), t.getType() + " " + t.getAmount());
         publish(t);
@@ -93,9 +99,65 @@ public class TransactionService {
 
     @Transactional
     public void delete(UUID userId, UUID id) {
+        delete(userId, id, DeleteScope.THIS);
+    }
+
+    /** O que excluir quando a movimentação é parcela de uma compra parcelada. */
+    public enum DeleteScope { THIS, FUTURE, ALL }
+
+    @Transactional
+    public void delete(UUID userId, UUID id, DeleteScope scope) {
         Transaction t = get(userId, id);
-        repository.delete(t);
-        audit.log(userId, "TRANSACTION_DELETED", "Transaction", id, t.getType() + " " + t.getAmount());
+        if (t.getInstallmentGroup() == null || scope == DeleteScope.THIS) {
+            repository.delete(t);
+            audit.log(userId, "TRANSACTION_DELETED", "Transaction", id, t.getType() + " " + t.getAmount());
+            return;
+        }
+        List<Transaction> parts = repository.findByUserIdAndInstallmentGroup(userId, t.getInstallmentGroup()).stream()
+                .filter(p -> scope == DeleteScope.ALL || p.getInstallmentNumber() >= t.getInstallmentNumber())
+                .toList();
+        repository.deleteAll(parts);
+        audit.log(userId, "INSTALLMENTS_DELETED", "Transaction", t.getInstallmentGroup(), parts.size() + " parcelas");
+    }
+
+    /**
+     * Compra parcelada: o valor total vira N parcelas mensais, a primeira na data da compra. Os
+     * centavos que sobram da divisão ficam na primeira parcela, para a soma bater com o total.
+     */
+    private TransactionResponse createInstallments(UUID userId, TransactionRequest req) {
+        int n = req.installments();
+        if (req.type() != TransactionType.EXPENSE) {
+            throw new BusinessException("Só despesas podem ser parceladas.");
+        }
+        if (Boolean.TRUE.equals(req.recurring())) {
+            throw new BusinessException("Uma compra parcelada não pode ser recorrente.");
+        }
+        java.math.BigDecimal total = Money.of(req.amount());
+        java.math.BigDecimal part = total.divide(java.math.BigDecimal.valueOf(n), 2, java.math.RoundingMode.DOWN);
+        if (part.signum() <= 0) {
+            throw new BusinessException("Cada parcela deve ser de pelo menos R$ 0,01.");
+        }
+        java.math.BigDecimal first = total.subtract(part.multiply(java.math.BigDecimal.valueOf(n - 1)));
+        UUID group = UUID.randomUUID();
+        String description = req.description().trim();
+        if (description.length() > 150) description = description.substring(0, 150).trim();
+        List<Transaction> created = new java.util.ArrayList<>();
+        for (int i = 1; i <= n; i++) {
+            var single = new TransactionRequest(req.type(), i == 1 ? first : part,
+                    description + " (" + i + "/" + n + ")", req.date().plusMonths(i - 1), req.accountId(),
+                    null, req.categoryId(), req.notes(), false, null);
+            Transaction t = new Transaction();
+            t.setUserId(userId);
+            apply(userId, t, single);
+            t.setInstallmentGroup(group);
+            t.setInstallmentNumber(i);
+            t.setInstallmentTotal(n);
+            created.add(t);
+        }
+        repository.saveAll(created);
+        audit.log(userId, "INSTALLMENTS_CREATED", "Transaction", group, n + "x " + total);
+        created.forEach(this::publish);
+        return TransactionResponse.from(created.getFirst());
     }
 
     /** Grava vários lançamentos de uma vez (importação de extrato). */
