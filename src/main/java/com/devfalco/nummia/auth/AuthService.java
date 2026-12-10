@@ -8,6 +8,7 @@ import com.devfalco.nummia.auth.dto.TwoFactorChallengeResponse;
 import com.devfalco.nummia.twofactor.TwoFactorChallengeStore;
 import com.devfalco.nummia.twofactor.TwoFactorService;
 import com.devfalco.nummia.auth.dto.RegisterRequest;
+import com.devfalco.nummia.auth.dto.SignupSource;
 import com.devfalco.nummia.category.CategoryService;
 import com.devfalco.nummia.common.exception.ConflictException;
 import com.devfalco.nummia.common.exception.UnauthorizedException;
@@ -52,10 +53,31 @@ public class AuthService {
         user.setName(req.name().trim());
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(req.password()));
+        applySource(user, req.source());
         users.save(user);
         categoryService.createDefaults(user.getId());
         audit.log(user.getId(), "USER_REGISTERED");
         return issueTokens(user);
+    }
+
+    private static void applySource(User user, SignupSource source) {
+        if (source == null) {
+            return;
+        }
+        user.setSignupSource(sourceValue(source.source()));
+        user.setSignupMedium(sourceValue(source.medium()));
+        user.setSignupCampaign(sourceValue(source.campaign()));
+        user.setSignupContent(sourceValue(source.content()));
+        user.setSignupReferrer(sourceValue(source.referrer()));
+    }
+
+    /** Valor de origem limpo: sem espaços nas pontas, vazio vira null, no máximo 100 caracteres. */
+    private static String sourceValue(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String v = value.strip();
+        return v.length() > 100 ? v.substring(0, 100) : v;
     }
 
     /**

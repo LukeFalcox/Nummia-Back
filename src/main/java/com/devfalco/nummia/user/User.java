@@ -55,4 +55,20 @@ public class User extends BaseEntity {
     /** Último intervalo TOTP aceito, para impedir a reutilização de um código. */
     @Column(name = "two_factor_last_step")
     private Long twoFactorLastStep;
+
+    /** Origem do cadastro (UTM do primeiro acesso e domínio de referência). */
+    @Column(name = "signup_source", length = 100)
+    private String signupSource;
+
+    @Column(name = "signup_medium", length = 100)
+    private String signupMedium;
+
+    @Column(name = "signup_campaign", length = 100)
+    private String signupCampaign;
+
+    @Column(name = "signup_content", length = 100)
+    private String signupContent;
+
+    @Column(name = "signup_referrer", length = 100)
+    private String signupReferrer;
 }

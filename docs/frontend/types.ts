@@ -44,6 +44,16 @@ export interface RegisterRequest {
   email: string;
   /** 8 a 72 caracteres, com letras e números. */
   password: string;
+  /** Opcional: origem do cadastro (UTM do primeiro acesso e domínio de referência). */
+  source?: SignupSource;
+}
+
+export interface SignupSource {
+  source?: string;
+  medium?: string;
+  campaign?: string;
+  content?: string;
+  referrer?: string;
 }
 
 export interface LoginRequest {
