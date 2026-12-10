@@ -1,0 +1,25 @@
+package com.devfalco.nummia.transaction.importer;
+
+import com.devfalco.nummia.transaction.TransactionType;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * Lançamentos lidos do extrato, para o usuário revisar antes de importar. Nada é gravado.
+ *
+ * @param skipped linhas que não pareciam lançamentos (saldos, totais, cabeçalhos)
+ */
+public record ImportPreviewResponse(String format, List<Item> items, int skipped) {
+
+    /**
+     * @param amount     valor positivo
+     * @param categoryId categoria sugerida
+     * @param duplicate  já existe na conta uma movimentação com a mesma data, tipo e valor
+     */
+    public record Item(LocalDate date, String description, BigDecimal amount, TransactionType type,
+                       UUID categoryId, boolean duplicate) {
+    }
+}

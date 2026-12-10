@@ -1,0 +1,30 @@
+package com.devfalco.nummia.transaction.importer;
+
+import com.devfalco.nummia.transaction.TransactionType;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.UUID;
+
+/** Lançamentos revisados pelo usuário, para gravar de uma vez na conta. */
+public record ImportRequest(
+        @NotNull UUID accountId,
+        @NotEmpty @Size(max = StatementParser.MAX_ROWS) List<@Valid Item> items
+) {
+    public record Item(
+            @NotNull LocalDate date,
+            @NotBlank @Size(max = 160) String description,
+            @NotNull @DecimalMin("0.01") @Digits(integer = 13, fraction = 2) BigDecimal amount,
+            @NotNull TransactionType type,
+            @NotNull UUID categoryId
+    ) {
+    }
+}

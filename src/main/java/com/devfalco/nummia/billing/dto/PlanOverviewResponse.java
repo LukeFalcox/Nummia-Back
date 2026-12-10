@@ -16,7 +16,7 @@ public record PlanOverviewResponse(Plan plan, SubscriptionInfo subscription, Usa
                                    FreeLimits freeLimits, boolean billingEnabled) {
 
     /** Limites do plano Grátis (para a tabela de comparação). */
-    public record FreeLimits(int accounts, int goals, int assistantQuestions) {
+    public record FreeLimits(int accounts, int goals, int assistantQuestions, int imports) {
     }
 
     /**
@@ -27,7 +27,7 @@ public record PlanOverviewResponse(Plan plan, SubscriptionInfo subscription, Usa
                                    String pendingInvoiceUrl) {
     }
 
-    public record Usage(LimitUsage accounts, LimitUsage goals, LimitUsage assistantQuestions) {
+    public record Usage(LimitUsage accounts, LimitUsage goals, LimitUsage assistantQuestions, LimitUsage imports) {
     }
 
     /** {@code max} nulo = ilimitado. */

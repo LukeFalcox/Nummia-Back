@@ -87,4 +87,18 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
               and t.type = com.devfalco.nummia.transaction.TransactionType.EXPENSE
               and t.date between :from and :to""")
     List<Transaction> findRecurringExpenses(UUID userId, LocalDate from, LocalDate to);
+
+    /** Movimentações de uma conta no período (para achar lançamentos já cadastrados ao importar). */
+    @Query("""
+            select t from Transaction t
+            where t.userId = :userId and t.account.id = :accountId and t.date between :from and :to""")
+    List<Transaction> findByAccountAndPeriod(UUID userId, UUID accountId, LocalDate from, LocalDate to);
+
+    /** Receitas e despesas mais recentes com categoria (para sugerir categorias ao importar). */
+    @EntityGraph(attributePaths = {"category"})
+    @Query("""
+            select t from Transaction t
+            where t.userId = :userId and t.category is not null
+            order by t.date desc, t.createdAt desc""")
+    List<Transaction> findCategorized(UUID userId, Pageable pageable);
 }

@@ -12,7 +12,7 @@ import lombok.Setter;
 import java.io.Serializable;
 import java.util.UUID;
 
-/** Perguntas feitas ao assistente em um mês (YYYY-MM). */
+/** Uso mensal (YYYY-MM) de recursos com limite no plano Grátis: perguntas ao assistente e importações de extrato. */
 @Entity
 @Table(name = "assistant_usage")
 @Getter
@@ -30,6 +30,9 @@ public class AssistantUsage {
 
     @Column(nullable = false)
     private int questions;
+
+    @Column(nullable = false)
+    private int imports;
 
     public AssistantUsage(Key id) {
         this.id = id;

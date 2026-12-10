@@ -45,7 +45,8 @@ public record NummiaProperties(
                           @NotNull java.math.BigDecimal yearlyPrice,
                           @Min(0) int freeMaxAccounts,
                           @Min(0) int freeMaxGoals,
-                          @Min(0) int freeMaxAssistantQuestions) {
+                          @Min(0) int freeMaxAssistantQuestions,
+                          @Min(0) int freeMaxImports) {
     }
 
     /**

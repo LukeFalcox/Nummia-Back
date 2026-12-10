@@ -16,6 +16,7 @@ nummia:
     free-max-accounts: 1000
     free-max-goals: 1000
     free-max-assistant-questions: 1000
+    free-max-imports: 1000
   auth-protection:
     # Os testes fazem muitas requisições do mesmo IP; o limite por IP tem teste próprio.
     rate-limit-enabled: false
