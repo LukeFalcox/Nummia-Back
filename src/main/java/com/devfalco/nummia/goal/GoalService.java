@@ -29,6 +29,7 @@ public class GoalService {
     private final GoalContributionRepository contributions;
     private final com.devfalco.nummia.billing.PlanService plans;
     private final ApplicationEventPublisher events;
+    private final com.devfalco.nummia.notification.NotificationService notifications;
 
     @Transactional(readOnly = true)
     public List<GoalResponse> list(UUID userId, GoalStatus status) {
@@ -52,6 +53,7 @@ public class GoalService {
         apply(g, req);
         g.setCurrentAmount(Money.of(req.initialAmount()));
         updateCompletion(g);
+        applyAuto(g, req, LocalDate.now());
         repository.save(g);
         if (g.getCurrentAmount().signum() > 0) {
             addContribution(g, g.getCurrentAmount(), LocalDate.now(), "Valor inicial");
@@ -68,6 +70,7 @@ public class GoalService {
         apply(g, req);
         if (req.status() != null) g.setStatus(req.status());
         if (g.getStatus() != GoalStatus.CANCELLED) updateCompletion(g);
+        applyAuto(g, req, LocalDate.now());
         return toResponse(g);
     }
 
@@ -118,7 +121,8 @@ public class GoalService {
         }
         return new GoalResponse(g.getId(), g.getName(), g.getDescription(), g.getTargetAmount(), g.getCurrentAmount(),
                 Money.of(remaining), Money.percentage(g.getCurrentAmount(), g.getTargetAmount()), g.getDeadline(),
-                months, monthly, g.getStatus(), g.getIcon(), g.getColor());
+                months, monthly, g.getStatus(), g.getIcon(), g.getColor(), g.getAutoAmount(), g.getAutoDay(),
+                g.getNextAutoDate());
     }
 
     private void addContribution(Goal g, BigDecimal amount, LocalDate date, String note) {
@@ -129,6 +133,73 @@ public class GoalService {
         c.setNote(note);
         c.setCreatedAt(Instant.now());
         contributions.save(c);
+    }
+
+    /**
+     * Liga, muda ou desliga o aporte automático. O primeiro aporte é no dia escolhido deste mês, se
+     * ainda não passou, ou do próximo. Mudar só o valor mantém a data já agendada.
+     */
+    private static void applyAuto(Goal g, GoalRequest req, LocalDate today) {
+        boolean on = req.autoAmount() != null && req.autoAmount().signum() > 0 && g.getStatus() == GoalStatus.ACTIVE;
+        if (!on) {
+            g.setAutoAmount(null);
+            g.setAutoDay(null);
+            g.setNextAutoDate(null);
+            return;
+        }
+        int day = req.autoDay() != null ? req.autoDay() : today.getDayOfMonth();
+        boolean sameSchedule = g.getNextAutoDate() != null && Integer.valueOf(day).equals(g.getAutoDay());
+        g.setAutoAmount(Money.of(req.autoAmount()));
+        g.setAutoDay(day);
+        if (!sameSchedule) {
+            g.setNextAutoDate(firstAutoDate(today, day));
+        }
+    }
+
+    static LocalDate firstAutoDate(LocalDate today, int day) {
+        YearMonth month = YearMonth.from(today);
+        LocalDate thisMonth = month.atDay(Math.min(day, month.lengthOfMonth()));
+        return thisMonth.isBefore(today) ? com.devfalco.nummia.transaction.Recurrence.next(thisMonth, day) : thisMonth;
+    }
+
+    /**
+     * Faz os aportes automáticos vencidos de uma meta (no máximo 12, se a API ficou parada), sem
+     * passar do valor que falta. Ao completar a meta, o aporte automático é desligado.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public int runAutoContributions(UUID goalId, LocalDate today) {
+        Goal g = repository.findById(goalId).orElse(null);
+        if (g == null || g.getNextAutoDate() == null || g.getAutoAmount() == null) return 0;
+        int made = 0;
+        BigDecimal saved = BigDecimal.ZERO;
+        while (g.getNextAutoDate() != null && !g.getNextAutoDate().isAfter(today) && made < 12) {
+            if (g.getStatus() != GoalStatus.ACTIVE) {
+                g.setNextAutoDate(null);
+                break;
+            }
+            BigDecimal remaining = g.getTargetAmount().subtract(g.getCurrentAmount());
+            BigDecimal amount = Money.of(g.getAutoAmount().min(remaining));
+            if (amount.signum() > 0) {
+                g.setCurrentAmount(Money.of(g.getCurrentAmount().add(amount)));
+                addContribution(g, amount, g.getNextAutoDate(), "Aporte automático");
+                saved = saved.add(amount);
+                made++;
+            }
+            updateCompletion(g);
+            g.setNextAutoDate(g.getStatus() == GoalStatus.ACTIVE
+                    ? com.devfalco.nummia.transaction.Recurrence.next(g.getNextAutoDate(), g.getAutoDay())
+                    : null);
+        }
+        if (made > 0) {
+            events.publishEvent(new GoalProgressEvent(g.getUserId(), g.getId()));
+            notifications.notify(g.getUserId(), com.devfalco.nummia.notification.NotificationType.GOAL_AUTO_CONTRIBUTION,
+                    com.devfalco.nummia.notification.Severity.SUCCESS,
+                    "Aporte automático: " + g.getName(),
+                    "Guardamos R$ %s na meta \"%s\". Agora ela está com R$ %s de R$ %s."
+                            .formatted(Money.of(saved), g.getName(), g.getCurrentAmount(), g.getTargetAmount()),
+                    "goal-auto:" + g.getId() + ":" + today);
+        }
+        return made;
     }
 
     private static void updateCompletion(Goal g) {
