@@ -30,6 +30,7 @@ public class NotificationScheduler {
     private final UserRepository users;
     private final TransactionRepository transactions;
     private final NotificationService notifications;
+    private final com.devfalco.nummia.bill.BillRepository bills;
 
     /** Todo dia 1º às 08h: resumo do mês anterior. */
     @Scheduled(cron = "${nummia.schedules.monthly-summary:0 0 8 1 * *}")
@@ -51,6 +52,7 @@ public class NotificationScheduler {
         for (UUID userId : users.findIdsWithNotificationsEnabled()) {
             try {
                 sendRecurringReminders(userId, today);
+                sendBillReminders(userId, today);
             } catch (RuntimeException e) {
                 log.warn("Falha nos lembretes recorrentes do usuário {}: {}", userId, e.getMessage());
             }
@@ -72,6 +74,22 @@ public class NotificationScheduler {
                 "Resumo de " + month,
                 "Receitas: R$ %s | Despesas: R$ %s. Neste mês você %s.".formatted(income, expense, outcome),
                 "monthly-summary:" + month);
+    }
+
+    /** Contas a pagar pendentes que vencem em até 3 dias ou já venceram (um aviso por conta e dia de vencimento). */
+    @Transactional
+    public void sendBillReminders(UUID userId, LocalDate today) {
+        for (var b : bills.findPendingUntil(userId, today.plusDays(RECURRING_REMINDER_DAYS))) {
+            if (b.getType() != TransactionType.EXPENSE) continue;
+            boolean late = b.getDueDate().isBefore(today);
+            String when = late ? "venceu em " + b.getDueDate().format(BR_DATE)
+                    : b.getDueDate().equals(today) ? "vence hoje" : "vence em " + b.getDueDate().format(BR_DATE);
+            notifications.notify(userId, NotificationType.BILL_DUE, late ? Severity.WARNING : Severity.INFO,
+                    (late ? "Conta vencida: " : "Conta a pagar: ") + b.getDescription(),
+                    "\"%s\" (R$ %s) %s. Marque como paga em Contas a pagar quando pagar."
+                            .formatted(b.getDescription(), b.getAmount(), when),
+                    "bill:" + b.getId() + (late ? ":late" : ":soon"));
+        }
     }
 
     @Transactional

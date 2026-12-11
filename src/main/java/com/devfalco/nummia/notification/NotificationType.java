@@ -7,6 +7,7 @@ public enum NotificationType {
     GOAL_COMPLETED,
     RECURRING_EXPENSE,
     RECURRING_CREATED,
+    BILL_DUE,
     MONTHLY_SUMMARY,
     INSIGHT
 }
