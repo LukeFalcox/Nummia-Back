@@ -17,6 +17,8 @@ public record AccountRequest(
         @Digits(integer = 13, fraction = 2) BigDecimal initialBalance,
         @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal creditLimit,
         @Pattern(regexp = "^#[0-9A-Fa-f]{6}$", message = "Cor deve estar no formato #RRGGBB") String color,
-        Boolean archived
+        Boolean archived,
+        @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(31) Integer closingDay,
+        @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(31) Integer dueDay
 ) {
 }

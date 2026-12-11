@@ -77,8 +77,32 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
     List<Transaction> findByTypeAndPeriod(UUID userId, TransactionType type, LocalDate from, LocalDate to);
 
     @EntityGraph(attributePaths = {"account", "destinationAccount", "category"})
-    @Query("select t from Transaction t where t.userId = :userId order by t.date desc, t.createdAt desc")
-    List<Transaction> findRecent(UUID userId, Pageable pageable);
+    /** Mais recentes até a data (parcelas futuras ficam de fora). */
+    @Query("""
+            select t from Transaction t where t.userId = :userId and t.date <= :until
+            order by t.date desc, t.createdAt desc""")
+    List<Transaction> findRecent(UUID userId, LocalDate until, Pageable pageable);
+
+    List<Transaction> findByUserIdAndInstallmentGroup(UUID userId, UUID installmentGroup);
+
+    /** Movimentações de um cartão no período da fatura, da mais antiga para a mais recente. */
+    @EntityGraph(attributePaths = {"account", "destinationAccount", "category"})
+    @Query("""
+            select t from Transaction t
+            where t.userId = :userId and (t.account.id = :accountId or t.destinationAccount.id = :accountId)
+              and t.date between :from and :to
+            order by t.date, t.createdAt""")
+    List<Transaction> findForInvoice(UUID userId, UUID accountId, LocalDate from, LocalDate to);
+
+    /** Soma das despesas (menos estornos) de um cartão no período: [total]. */
+    @Query("""
+            select coalesce(sum(case
+                when t.type = com.devfalco.nummia.transaction.TransactionType.EXPENSE then t.amount
+                when t.type = com.devfalco.nummia.transaction.TransactionType.INCOME then -t.amount
+                else 0 end), 0)
+            from Transaction t
+            where t.userId = :userId and t.account.id = :accountId and t.date between :from and :to""")
+    BigDecimal invoiceTotal(UUID userId, UUID accountId, LocalDate from, LocalDate to);
 
     @EntityGraph(attributePaths = {"category"})
     @Query("""

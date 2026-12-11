@@ -94,7 +94,8 @@ public class TransactionController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void delete(@PathVariable UUID id) {
-        service.delete(currentUser.id(), id);
+    public void delete(@PathVariable UUID id,
+                       @RequestParam(defaultValue = "THIS") TransactionService.DeleteScope scope) {
+        service.delete(currentUser.id(), id, scope);
     }
 }

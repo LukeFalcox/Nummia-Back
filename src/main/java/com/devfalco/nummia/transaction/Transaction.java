@@ -74,4 +74,15 @@ public class Transaction extends BaseEntity {
     /** Dia do mês da série (1 a 31), para não "andar" nos meses mais curtos. */
     @Column(name = "recurrence_day")
     private Integer recurrenceDay;
+
+    /** Compra parcelada: identifica as parcelas da mesma compra. */
+    @Column(name = "installment_group")
+    private UUID installmentGroup;
+
+    /** Número desta parcela (1 a installmentTotal). */
+    @Column(name = "installment_number")
+    private Integer installmentNumber;
+
+    @Column(name = "installment_total")
+    private Integer installmentTotal;
 }
