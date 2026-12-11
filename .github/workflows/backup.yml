@@ -1,0 +1,79 @@
+name: Backup diário do banco
+
+# Faz um pg_dump do schema `nummia` no Supabase todo dia, criptografa com
+# GPG (AES256) e guarda como artefato do workflow por 30 dias.
+#
+# O repositório é público: o arquivo só sai daqui criptografado. Sem a frase
+# secreta (BACKUP_PASSPHRASE) ninguém consegue abrir o backup.
+#
+# Segredos (Settings > Secrets and variables > Actions):
+#   SUPABASE_DB_URL    conexão do "Session pooler" (porta 5432), ex.:
+#                      postgresql://postgres.<ref>:<senha>@aws-1-us-east-2.pooler.supabase.com:5432/postgres?sslmode=require
+#   BACKUP_PASSPHRASE  frase longa e aleatória; guarde também fora do GitHub
+#
+# Como restaurar: docs/BACKUP.md.
+# Obs.: o GitHub desliga workflows agendados após 60 dias sem commits no repo.
+
+on:
+  schedule:
+    - cron: '17 6 * * *' # 03:17 em São Paulo
+  workflow_dispatch:
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - name: Conferir segredos
+        id: check
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo "::warning::SUPABASE_DB_URL ou BACKUP_PASSPHRASE não configurado; backup pulado."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Instalar cliente do Postgres 17
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+
+      - name: pg_dump + criptografia
+        if: steps.check.outputs.skip != 'true'
+        run: |
+          set -euo pipefail
+          STAMP=$(TZ=America/Sao_Paulo date +%Y-%m-%d_%H%M)
+          FILE="nummia-$STAMP.dump"
+          /usr/lib/postgresql/17/bin/pg_dump "$SUPABASE_DB_URL" \
+            --schema=nummia --format=custom --no-owner --no-privileges \
+            --file="$FILE"
+          # Confere que o arquivo abre e tem as tabelas principais.
+          /usr/lib/postgresql/17/bin/pg_restore --list "$FILE" > /tmp/toc
+          grep -q 'TABLE DATA nummia users' /tmp/toc
+          grep -q 'TABLE DATA nummia transactions' /tmp/toc
+          echo "Tamanho: $(du -h "$FILE" | cut -f1), $(grep -c 'TABLE DATA' /tmp/toc) tabelas"
+          gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 \
+            --symmetric --cipher-algo AES256 --output "$FILE.gpg" "$FILE" <<< "$BACKUP_PASSPHRASE"
+          rm -f "$FILE"
+          echo "FILE=$FILE.gpg" >> "$GITHUB_ENV"
+
+      - name: Guardar artefato (30 dias)
+        if: steps.check.outputs.skip != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.FILE }}
+          path: ${{ env.FILE }}
+          retention-days: 30
+          if-no-files-found: error
