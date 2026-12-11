@@ -35,39 +35,39 @@ public class GoalController {
 
     @GetMapping
     public List<GoalResponse> list(@RequestParam(required = false) GoalStatus status) {
-        return service.list(currentUser.id(), status);
+        return service.list(currentUser.dataOwnerId(), status);
     }
 
     @GetMapping("/{id}")
     public GoalResponse find(@PathVariable UUID id) {
-        return service.find(currentUser.id(), id);
+        return service.find(currentUser.dataOwnerId(), id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public GoalResponse create(@Valid @RequestBody GoalRequest request) {
-        return service.create(currentUser.id(), request);
+        return service.create(currentUser.dataOwnerId(), request);
     }
 
     @PutMapping("/{id}")
     public GoalResponse update(@PathVariable UUID id, @Valid @RequestBody GoalRequest request) {
-        return service.update(currentUser.id(), id, request);
+        return service.update(currentUser.dataOwnerId(), id, request);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id) {
-        service.delete(currentUser.id(), id);
+        service.delete(currentUser.dataOwnerId(), id);
     }
 
     @Operation(summary = "Registra um aporte (valor positivo) ou resgate (valor negativo)")
     @PostMapping("/{id}/contributions")
     public GoalResponse contribute(@PathVariable UUID id, @Valid @RequestBody ContributionRequest request) {
-        return service.contribute(currentUser.id(), id, request);
+        return service.contribute(currentUser.dataOwnerId(), id, request);
     }
 
     @GetMapping("/{id}/contributions")
     public List<ContributionResponse> contributions(@PathVariable UUID id) {
-        return service.contributions(currentUser.id(), id);
+        return service.contributions(currentUser.dataOwnerId(), id);
     }
 }

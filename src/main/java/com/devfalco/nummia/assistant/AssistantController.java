@@ -35,26 +35,26 @@ public class AssistantController {
     @Operation(summary = "Envia uma pergunta ao assistente financeiro")
     @PostMapping("/chat")
     public ChatResponse chat(@Valid @RequestBody ChatRequest request) {
-        return service.chat(currentUser.id(), request.message());
+        return service.chat(currentUser.dataOwnerId(), request.message());
     }
 
     @Operation(summary = "Histórico de conversa (mais antigas primeiro)")
     @GetMapping("/messages")
     public List<MessageResponse> messages(@RequestParam(defaultValue = "50") int limit) {
-        return service.messages(currentUser.id(), Math.clamp(limit, 1, 200));
+        return service.messages(currentUser.dataOwnerId(), Math.clamp(limit, 1, 200));
     }
 
     @Operation(summary = "Apaga o histórico de conversa")
     @DeleteMapping("/messages")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void clear() {
-        service.clear(currentUser.id());
+        service.clear(currentUser.dataOwnerId());
     }
 
     @Operation(summary = "Contexto financeiro usado pelo assistente (transparência)")
     @GetMapping("/context")
     public FinancialContext context() {
-        var userId = currentUser.id();
+        var userId = currentUser.dataOwnerId();
         return service.context(userId, users.get(userId).getCurrency());
     }
 }

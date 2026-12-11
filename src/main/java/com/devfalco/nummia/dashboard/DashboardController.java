@@ -25,6 +25,6 @@ public class DashboardController {
     @Operation(summary = "Indicadores do mês (yyyy-MM; padrão: mês atual)")
     @GetMapping
     public DashboardResponse dashboard(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return service.build(currentUser.id(), month);
+        return service.build(currentUser.dataOwnerId(), month);
     }
 }

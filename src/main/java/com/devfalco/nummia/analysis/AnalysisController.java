@@ -31,38 +31,38 @@ public class AnalysisController {
     @Operation(summary = "Resumo financeiro do mês (receitas, despesas, poupança e distribuição por categoria)")
     @GetMapping("/summary")
     public FinancialSummary summary(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return service.summary(currentUser.id(), month);
+        return service.summary(currentUser.dataOwnerId(), month);
     }
 
     @Operation(summary = "Evolução mensal de receitas e despesas")
     @GetMapping("/evolution")
     public List<MonthlyTotal> evolution(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth until,
                                         @RequestParam(defaultValue = "6") int months) {
-        return service.evolution(currentUser.id(), until, Math.clamp(months, 1, 24));
+        return service.evolution(currentUser.dataOwnerId(), until, Math.clamp(months, 1, 24));
     }
 
     @Operation(summary = "Compara gastos por categoria com o mês anterior")
     @GetMapping("/comparison")
     public PeriodComparison comparison(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return service.compare(currentUser.id(), month);
+        return service.compare(currentUser.dataOwnerId(), month);
     }
 
     @Operation(summary = "Movimentações fora do padrão no mês")
     @GetMapping("/anomalies")
     public List<Anomaly> anomalies(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
                                    @RequestParam(defaultValue = "3") int lookbackMonths) {
-        return service.anomalies(currentUser.id(), month, Math.clamp(lookbackMonths, 1, 12));
+        return service.anomalies(currentUser.dataOwnerId(), month, Math.clamp(lookbackMonths, 1, 12));
     }
 
     @Operation(summary = "Recomendações e oportunidades de economia")
     @GetMapping("/recommendations")
     public List<Recommendation> recommendations(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return service.recommendations(currentUser.id(), month);
+        return service.recommendations(currentUser.dataOwnerId(), month);
     }
 
     @Operation(summary = "Sugestões de limite mensal por categoria (Agente de Planejamento)")
     @GetMapping("/budget-suggestions")
     public List<BudgetSuggestion> budgetSuggestions(@RequestParam(defaultValue = "3") int lookbackMonths) {
-        return service.budgetSuggestions(currentUser.id(), Math.clamp(lookbackMonths, 1, 12));
+        return service.budgetSuggestions(currentUser.dataOwnerId(), Math.clamp(lookbackMonths, 1, 12));
     }
 }

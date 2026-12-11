@@ -33,7 +33,7 @@ public class StatementImportController {
     @PostMapping(path = "/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ImportPreviewResponse preview(@RequestParam UUID accountId, @RequestPart("file") MultipartFile file) {
         try {
-            return service.preview(currentUser.id(), accountId, file.getBytes());
+            return service.preview(currentUser.dataOwnerId(), accountId, file.getBytes());
         } catch (IOException e) {
             throw new BusinessException("Não foi possível ler o arquivo enviado.");
         }
@@ -43,6 +43,6 @@ public class StatementImportController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ImportResult importAll(@Valid @RequestBody ImportRequest request) {
-        return service.importAll(currentUser.id(), request);
+        return service.importAll(currentUser.dataOwnerId(), request);
     }
 }

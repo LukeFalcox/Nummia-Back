@@ -85,4 +85,8 @@ public class Transaction extends BaseEntity {
 
     @Column(name = "installment_total")
     private Integer installmentTotal;
+
+    /** Quem lançou (na conta família, pode ser outra pessoa que não o dono dos dados). */
+    @Column(name = "created_by")
+    private UUID createdBy;
 }

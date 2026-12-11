@@ -34,29 +34,29 @@ public class CategoryController {
     @Operation(summary = "Lista categorias (opcionalmente filtradas por tipo)")
     @GetMapping
     public List<CategoryResponse> list(@RequestParam(required = false) CategoryType type) {
-        return service.list(currentUser.id(), type);
+        return service.list(currentUser.dataOwnerId(), type);
     }
 
     @GetMapping("/{id}")
     public CategoryResponse find(@PathVariable UUID id) {
-        return service.find(currentUser.id(), id);
+        return service.find(currentUser.dataOwnerId(), id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CategoryResponse create(@Valid @RequestBody CategoryRequest request) {
-        return service.create(currentUser.id(), request);
+        return service.create(currentUser.dataOwnerId(), request);
     }
 
     @PutMapping("/{id}")
     public CategoryResponse update(@PathVariable UUID id, @Valid @RequestBody CategoryRequest request) {
-        return service.update(currentUser.id(), id, request);
+        return service.update(currentUser.dataOwnerId(), id, request);
     }
 
     @Operation(summary = "Exclui uma categoria sem movimentações")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id) {
-        service.delete(currentUser.id(), id);
+        service.delete(currentUser.dataOwnerId(), id);
     }
 }

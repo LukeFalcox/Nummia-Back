@@ -43,41 +43,41 @@ public class BillController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @RequestParam(defaultValue = "true") boolean includeOverdue) {
         YearMonth m = month != null ? month : YearMonth.now();
-        return service.list(currentUser.id(), from != null ? from : m.atDay(1), to != null ? to : m.atEndOfMonth(),
+        return service.list(currentUser.dataOwnerId(), from != null ? from : m.atDay(1), to != null ? to : m.atEndOfMonth(),
                 includeOverdue);
     }
 
     @GetMapping("/{id}")
     public BillResponse find(@PathVariable UUID id) {
-        return service.find(currentUser.id(), id);
+        return service.find(currentUser.dataOwnerId(), id);
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public BillResponse create(@Valid @RequestBody BillRequest request) {
-        return service.create(currentUser.id(), request);
+        return service.create(currentUser.dataOwnerId(), request);
     }
 
     @PutMapping("/{id}")
     public BillResponse update(@PathVariable UUID id, @Valid @RequestBody BillRequest request) {
-        return service.update(currentUser.id(), id, request);
+        return service.update(currentUser.dataOwnerId(), id, request);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable UUID id) {
-        service.delete(currentUser.id(), id);
+        service.delete(currentUser.dataOwnerId(), id);
     }
 
     @Operation(summary = "Paga (ou recebe): cria a movimentação na conta escolhida")
     @PostMapping("/{id}/pay")
     public BillResponse pay(@PathVariable UUID id, @Valid @RequestBody PayBillRequest request) {
-        return service.pay(currentUser.id(), id, request);
+        return service.pay(currentUser.dataOwnerId(), id, request);
     }
 
     @Operation(summary = "Desfaz o pagamento e exclui a movimentação criada")
     @PostMapping("/{id}/unpay")
     public BillResponse unpay(@PathVariable UUID id) {
-        return service.unpay(currentUser.id(), id);
+        return service.unpay(currentUser.dataOwnerId(), id);
     }
 }

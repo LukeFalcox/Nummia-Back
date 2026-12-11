@@ -66,6 +66,42 @@ public class EmailService {
         send(to, subject, text, html);
     }
 
+    @Async
+    public void sendHouseholdInvite(String to, String ownerName, String link, Duration validity) {
+        String days = String.valueOf(validity.toDays());
+        String subject = ownerName + " convidou você para a conta família no Nummia";
+        String text = """
+                Olá!
+
+                %s convidou você para organizar as finanças juntos no Nummia: as mesmas contas,
+                cartões, metas e contas a pagar, cada um lançando do seu celular.
+
+                Para aceitar, acesse o link abaixo (válido por %s dias). Se ainda não tem conta,
+                crie uma com este mesmo e-mail:
+
+                %s
+
+                Se você não esperava este convite, é só ignorar este e-mail.
+                """.formatted(ownerName, days, link);
+        String safeName = HtmlUtils.htmlEscape(ownerName);
+        String safeLink = HtmlUtils.htmlEscape(link);
+        String html = """
+                <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#0f172a">
+                  <h2 style="color:#047857">Convite para a conta família</h2>
+                  <p><strong>%s</strong> convidou você para organizar as finanças juntos no Nummia:
+                  as mesmas contas, cartões, metas e contas a pagar.</p>
+                  <p style="margin:28px 0">
+                    <a href="%s" style="background:#047857;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">
+                      Ver o convite
+                    </a>
+                  </p>
+                  <p style="font-size:13px;color:#475569">O convite vale por %s dias. Se ainda não tem conta,
+                  crie uma com este mesmo e-mail. Se você não esperava este convite, ignore este e-mail.</p>
+                </div>
+                """.formatted(safeName, safeLink, days);
+        send(to, subject, text, html);
+    }
+
     private void send(String to, String subject, String text, String html) {
         JavaMailSender sender = mailSender.getIfAvailable();
         if (sender == null) {
