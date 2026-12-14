@@ -49,6 +49,18 @@ management:
       probes:
         enabled: true
 
+# Monitoramento de erros. Sem SENTRY_DSN o Sentry fica desligado (local, testes e CI).
+# Todo log.error com exceção (ex.: o "Erro inesperado" do GlobalExceptionHandler,
+# falhas dos agendadores) vira um alerta no Sentry.
+sentry:
+  dsn: ${SENTRY_DSN:}
+  environment: ${SENTRY_ENVIRONMENT:production}
+  # Não envia IP, cabeçalhos nem corpo das requisições (dados financeiros/LGPD).
+  send-default-pii: false
+  logging:
+    minimum-event-level: error
+    minimum-breadcrumb-level: info
+
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
