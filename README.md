@@ -59,6 +59,8 @@ SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
 | `AI_WEBHOOK_URL`, `AI_API_KEY`, `AI_TIMEOUT` | Serviço de IA (n8n/LangGraph/Python) | vazio = assistente local |
 | `AUTOMATION_WEBHOOK_URL`, `AUTOMATION_WEBHOOK_SECRET` | Webhook de eventos para o n8n | vazio = desativado |
 | `SWAGGER_ENABLED` | Habilita Swagger no perfil `prod` | `false` |
+| `SENTRY_DSN` | DSN do projeto no Sentry: erros 500 e falhas dos agendadores viram alerta | vazio = desligado |
+| `SENTRY_ENVIRONMENT` | Ambiente mostrado no Sentry | `production` |
 
 ## Arquitetura
 
