@@ -26,6 +26,7 @@ public class PlanService {
     private final AccountRepository accounts;
     private final GoalRepository goals;
     private final AssistantUsageRepository assistantUsage;
+    private final com.devfalco.nummia.investment.OpenFinanceConnectionRepository openFinanceConnections;
     private final NummiaProperties properties;
 
     public static LocalDate today() {
@@ -59,6 +60,22 @@ public class PlanService {
             throw new PlanLimitException("GOALS",
                     "O plano Grátis permite até %d metas ativas. Assine o Premium para ter metas ilimitadas."
                             .formatted(max));
+        }
+    }
+
+    /** Limite de instituições conectadas pelo Open Finance do plano (null = ilimitado). */
+    public Integer maxOpenFinanceConnections(UUID userId) {
+        return isPremium(userId) ? null : properties.billing().freeMaxOpenFinanceConnections();
+    }
+
+    /** Antes de conectar uma instituição nova pelo Open Finance. */
+    public void checkCanConnectOpenFinance(UUID userId) {
+        Integer max = maxOpenFinanceConnections(userId);
+        if (max != null && openFinanceConnections.countByUserId(userId) >= max) {
+            throw new PlanLimitException("OPEN_FINANCE", max == 0
+                    ? "Conectar bancos e corretoras pelo Open Finance é um recurso do Premium. Assine para trazer seus investimentos automaticamente."
+                    : "O plano Grátis permite %d instituição%s conectada%s. Assine o Premium para conectar sem limite."
+                            .formatted(max, max == 1 ? "" : "ões", max == 1 ? "" : "s"));
         }
     }
 

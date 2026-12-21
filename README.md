@@ -61,6 +61,9 @@ SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
 | `SWAGGER_ENABLED` | Habilita Swagger no perfil `prod` | `false` |
 | `SENTRY_DSN` | DSN do projeto no Sentry: erros 500 e falhas dos agendadores viram alerta | vazio = desligado |
 | `SENTRY_ENVIRONMENT` | Ambiente mostrado no Sentry | `production` |
+| `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` | Credenciais da Pluggy (Open Finance na aba Investimentos) | vazio = só lançamento manual |
+| `PLUGGY_INCLUDE_SANDBOX` | Mostra as instituições de teste da Pluggy no widget | `false` |
+| `FREE_MAX_OPEN_FINANCE_CONNECTIONS` | Instituições conectadas no plano Grátis | `0` (só Premium) |
 
 ## Arquitetura
 
@@ -105,6 +108,8 @@ Todos sob `/api`, autenticados com `Authorization: Bearer <accessToken>` (exceto
 | Movimentações | `GET /transactions?from&to&type&accountId&categoryId&minAmount&maxAmount&recurring&search&page&size`, `POST`, `GET/PUT/DELETE /transactions/{id}` |
 | Orçamentos | `GET /budgets?month=yyyy-MM`, `POST`, `GET/PUT/DELETE /budgets/{id}`, `POST /budgets/copy` |
 | Metas | `GET /goals?status=`, `POST`, `GET/PUT/DELETE /goals/{id}`, `GET/POST /goals/{id}/contributions` |
+| Investimentos | `GET/POST /investments`, `GET /investments/summary`, `PUT/DELETE /investments/{id}` (só manuais) |
+| Open Finance | `GET /open-finance/status`, `POST /open-finance/connect-token`, `GET/POST /open-finance/connections`, `POST /open-finance/connections/{id}/sync`, `DELETE /open-finance/connections/{id}` |
 | Dashboard | `GET /dashboard?month=yyyy-MM` |
 | Análises | `GET /analysis/summary`, `/evolution`, `/comparison`, `/anomalies`, `/recommendations`, `/budget-suggestions` |
 | Assistente | `POST /assistant/chat`, `GET/DELETE /assistant/messages`, `GET /assistant/context` |

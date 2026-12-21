@@ -28,8 +28,23 @@ public record NummiaProperties(
         @Valid @NotNull AuthProtection authProtection,
         @Valid @NotNull Turnstile turnstile,
         @Valid @NotNull TwoFactor twoFactor,
-        @Valid @NotNull Billing billing
+        @Valid @NotNull Billing billing,
+        @Valid @NotNull OpenFinance openFinance
 ) {
+
+    /**
+     * Open Finance pela Pluggy (aba de investimentos). Sem {@code clientId}/{@code clientSecret},
+     * a conexão com bancos fica desativada e a aba aceita só investimentos lançados à mão.
+     *
+     * @param baseUrl        API da Pluggy (https://api.pluggy.ai)
+     * @param includeSandbox mostra as instituições de teste da Pluggy no widget (só para testes)
+     */
+    public record OpenFinance(String clientId, String clientSecret, @NotBlank String baseUrl,
+                              boolean includeSandbox) {
+        public boolean enabled() {
+            return clientId != null && !clientId.isBlank() && clientSecret != null && !clientSecret.isBlank();
+        }
+    }
 
     /**
      * Planos e cobrança.
@@ -39,6 +54,8 @@ public record NummiaProperties(
      * @param freeMaxAccounts           contas ativas no plano Grátis
      * @param freeMaxGoals              metas ativas no plano Grátis
      * @param freeMaxAssistantQuestions perguntas ao assistente por mês no plano Grátis
+     * @param freeMaxImports            importações de extrato por mês no plano Grátis
+     * @param freeMaxOpenFinanceConnections conexões do Open Finance no plano Grátis (0 = só Premium)
      */
     public record Billing(@Valid @NotNull Asaas asaas,
                           @NotNull java.math.BigDecimal monthlyPrice,
@@ -46,7 +63,8 @@ public record NummiaProperties(
                           @Min(0) int freeMaxAccounts,
                           @Min(0) int freeMaxGoals,
                           @Min(0) int freeMaxAssistantQuestions,
-                          @Min(0) int freeMaxImports) {
+                          @Min(0) int freeMaxImports,
+                          @Min(0) int freeMaxOpenFinanceConnections) {
     }
 
     /**

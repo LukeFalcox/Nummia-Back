@@ -128,3 +128,14 @@ nummia:
     free-max-assistant-questions: ${FREE_MAX_ASSISTANT_QUESTIONS:10}
     # Importações de extrato (OFX/CSV) por mês no plano Grátis. 0 = só Premium.
     free-max-imports: ${FREE_MAX_IMPORTS:1}
+    # Instituições conectadas pelo Open Finance no plano Grátis. 0 = só Premium
+    # (cada conexão tem custo na Pluggy).
+    free-max-open-finance-connections: ${FREE_MAX_OPEN_FINANCE_CONNECTIONS:0}
+  open-finance:
+    # Credenciais da Pluggy (dashboard.pluggy.ai > Applications). Vazias = Open Finance desligado;
+    # a aba de investimentos continua aceitando lançamentos manuais.
+    client-id: ${PLUGGY_CLIENT_ID:}
+    client-secret: ${PLUGGY_CLIENT_SECRET:}
+    base-url: ${PLUGGY_BASE_URL:https://api.pluggy.ai}
+    # true = o widget mostra as instituições de teste da Pluggy (Pluggy Bank). Só para testes.
+    include-sandbox: ${PLUGGY_INCLUDE_SANDBOX:false}

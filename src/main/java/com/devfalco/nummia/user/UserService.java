@@ -23,6 +23,7 @@ public class UserService {
     private final PasswordEncoder passwordEncoder;
     private final AuditService audit;
     private final com.devfalco.nummia.billing.BillingService billing;
+    private final com.devfalco.nummia.investment.OpenFinanceService openFinance;
 
     @Transactional(readOnly = true)
     public UserResponse me(UUID userId) {
@@ -61,6 +62,8 @@ public class UserService {
         }
         // Para de cobrar no Asaas antes de apagar os dados.
         billing.cancelOnAccountDeletion(userId);
+        // Revoga os consentimentos do Open Finance na Pluggy.
+        openFinance.revokeAll(userId);
         users.delete(user);
         audit.log(null, "ACCOUNT_DELETED", "User", userId, null);
     }
