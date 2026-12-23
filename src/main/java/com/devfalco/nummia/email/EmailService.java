@@ -102,7 +102,94 @@ public class EmailService {
         send(to, subject, text, html);
     }
 
-    private void send(String to, String subject, String text, String html) {
+    /** Boas-vindas logo depois do cadastro, com um convite para lançar o primeiro gasto. */
+    @Async
+    public void sendWelcome(String to, String name, String link) {
+        String firstName = firstName(name);
+        String subject = "Sua conta no Nummia está pronta";
+        String text = """
+                Olá, %s!
+
+                Sua conta no Nummia está pronta. Para começar, você só precisa responder uma pergunta:
+                qual foi seu último gasto?
+
+                Leva menos de um minuto, e não precisa cadastrar banco nem cartão antes:
+
+                %s
+
+                Se preferir, importe o extrato do seu banco (arquivo OFX ou CSV) e os lançamentos entram de uma vez.
+
+                Ficou com alguma dúvida? É só responder este e-mail.
+                """.formatted(firstName, link);
+        String html = """
+                <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#0f172a">
+                  <h2 style="color:#047857">Sua conta está pronta</h2>
+                  <p>Olá, %s!</p>
+                  <p>Para começar, você só precisa responder uma pergunta: <strong>qual foi seu último gasto?</strong></p>
+                  <p>Leva menos de um minuto, e não precisa cadastrar banco nem cartão antes.</p>
+                  <p style="margin:28px 0">
+                    <a href="%s" style="background:#047857;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">
+                      Lançar meu último gasto
+                    </a>
+                  </p>
+                  <p>Se preferir, importe o extrato do seu banco (arquivo OFX ou CSV) e os lançamentos entram de uma vez.</p>
+                  <p style="font-size:13px;color:#475569">Ficou com alguma dúvida? É só responder este e-mail.</p>
+                </div>
+                """.formatted(HtmlUtils.htmlEscape(firstName), HtmlUtils.htmlEscape(link));
+        send(to, subject, text, html);
+    }
+
+    /**
+     * Lembrete para quem criou a conta e ainda não lançou nada. É síncrono para que o
+     * agendador só marque como enviado o que o servidor de e-mail aceitou.
+     *
+     * @return {@code true} se o servidor de e-mail aceitou a mensagem
+     */
+    public boolean sendFirstExpenseReminder(String to, String name, String link, String settingsLink) {
+        String firstName = firstName(name);
+        String subject = "Qual foi seu último gasto?";
+        String text = """
+                Olá, %s!
+
+                Você criou sua conta no Nummia, mas ainda não lançou nenhum gasto.
+
+                Que tal começar pelo mais recente? Pode ser o almoço, o mercado ou o ônibus.
+                Basta dizer quanto foi e com o quê:
+
+                %s
+
+                Se alguma coisa atrapalhou, responda este e-mail contando o que foi. A gente lê todas as respostas.
+
+                Este é o único lembrete que enviamos sobre isso. Para não receber outros avisos,
+                desligue as notificações em: %s
+                """.formatted(firstName, link, settingsLink);
+        String html = """
+                <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#0f172a">
+                  <h2 style="color:#047857">Qual foi seu último gasto?</h2>
+                  <p>Olá, %s!</p>
+                  <p>Você criou sua conta no Nummia, mas ainda não lançou nenhum gasto.</p>
+                  <p>Que tal começar pelo mais recente? Pode ser o almoço, o mercado ou o ônibus.
+                  Basta dizer quanto foi e com o quê.</p>
+                  <p style="margin:28px 0">
+                    <a href="%s" style="background:#047857;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">
+                      Lançar meu último gasto
+                    </a>
+                  </p>
+                  <p>Se alguma coisa atrapalhou, responda este e-mail contando o que foi. A gente lê todas as respostas.</p>
+                  <p style="font-size:13px;color:#475569">Este é o único lembrete que enviamos sobre isso. Para não receber
+                  outros avisos, desligue as notificações nas <a href="%s" style="color:#475569">configurações</a>.</p>
+                </div>
+                """.formatted(HtmlUtils.htmlEscape(firstName), HtmlUtils.htmlEscape(link),
+                HtmlUtils.htmlEscape(settingsLink));
+        return send(to, subject, text, html);
+    }
+
+    private static String firstName(String name) {
+        return name.strip().split("\\s+")[0];
+    }
+
+    /** @return {@code true} se o servidor de e-mail aceitou a mensagem */
+    private boolean send(String to, String subject, String text, String html) {
         JavaMailSender sender = mailSender.getIfAvailable();
         if (sender == null) {
             if (config.logLinks()) {
@@ -110,18 +197,23 @@ public class EmailService {
             } else {
                 log.warn("E-mail \"{}\" não enviado: SMTP não configurado (defina SPRING_MAIL_HOST).", subject);
             }
-            return;
+            return false;
         }
         try {
             MimeMessage message = sender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
             helper.setFrom(config.from());
+            if (config.replyTo() != null && !config.replyTo().isBlank()) {
+                helper.setReplyTo(config.replyTo());
+            }
             helper.setTo(to);
             helper.setSubject(subject);
             helper.setText(text, html);
             sender.send(message);
+            return true;
         } catch (Exception e) {
             log.error("Falha ao enviar e-mail \"{}\": {}", subject, e.getMessage());
+            return false;
         }
     }
 }

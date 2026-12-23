@@ -119,8 +119,22 @@ public record NummiaProperties(
      * E-mails transacionais. O envio usa SMTP quando {@code spring.mail.host} está definido
      * (variável SPRING_MAIL_HOST). Sem SMTP, nada é enviado; com {@code logLinks}, o conteúdo
      * vai para o log — útil só em desenvolvimento, pois expõe os links de redefinição.
+     *
+     * @param replyTo    para onde vão as respostas (vazio = para o remetente)
+     * @param onboarding boas-vindas e lembrete do primeiro gasto
      */
-    public record Mail(@NotBlank String from, boolean logLinks) {
+    public record Mail(@NotBlank String from, String replyTo, boolean logLinks,
+                       @Valid @NotNull Onboarding onboarding) {
+    }
+
+    /**
+     * E-mails para quem acabou de se cadastrar.
+     *
+     * @param enabled        liga os dois e-mails; desligado, nada é enviado
+     * @param reminderAfter  tempo desde o cadastro até o lembrete de quem não lançou nada
+     * @param reminderMaxAge cadastros mais antigos que isso não recebem o lembrete
+     */
+    public record Onboarding(boolean enabled, @NotNull Duration reminderAfter, @NotNull Duration reminderMaxAge) {
     }
 
     public record PasswordReset(@NotNull Duration tokenTtl, @NotNull Duration resendInterval) {

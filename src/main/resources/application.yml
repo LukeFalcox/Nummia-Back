@@ -93,6 +93,14 @@ nummia:
     from: ${MAIL_FROM:Nummia <no-reply@nummia.app.br>}
     # true = escreve o e-mail (com o link) no log quando não há SMTP. Só para desenvolvimento.
     log-links: ${MAIL_LOG_LINKS:false}
+    # Para onde vão as respostas dos e-mails. Vazio = para o remetente.
+    reply-to: ${MAIL_REPLY_TO:contato@nummia.app.br}
+    onboarding:
+      # Boas-vindas no cadastro e um único lembrete para quem não lançou nada. false = nada é enviado.
+      enabled: ${ONBOARDING_EMAILS_ENABLED:false}
+      reminder-after: ${ONBOARDING_REMINDER_AFTER:2d}
+      # Cadastros mais antigos que isso não recebem o lembrete.
+      reminder-max-age: ${ONBOARDING_REMINDER_MAX_AGE:30d}
   password-reset:
     token-ttl: ${PASSWORD_RESET_TTL:30m}
     # Intervalo mínimo entre dois e-mails de redefinição para o mesmo usuário.
