@@ -125,5 +125,7 @@ class StatementParserTest {
     void rejectsUnknownFiles() {
         assertThatThrownBy(() -> parse("nome,idade\nAna,30\n")).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> parse("   ")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> parse("%PDF-1.7\n...")).isInstanceOf(BusinessException.class)
+                .hasMessageContaining("PDF");
     }
 }

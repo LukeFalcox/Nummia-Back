@@ -123,8 +123,8 @@ public class PlanService {
     private static PlanLimitException importLimit(int max) {
         return new PlanLimitException("IMPORTS", max == 0
                 ? "Importar extratos é um recurso do Premium. Assine para importar sem limite."
-                : "O plano Grátis permite %d importação%s de extrato por mês. Assine o Premium para importar sem limite."
-                        .formatted(max, max == 1 ? "" : "ões"));
+                : "O plano Grátis permite %d %s de extrato por mês. Assine o Premium para importar sem limite."
+                        .formatted(max, max == 1 ? "importação" : "importações"));
     }
 
     @Transactional(readOnly = true)
