@@ -2,6 +2,7 @@ package com.devfalco.nummia.investment;
 
 import com.devfalco.nummia.common.exception.BusinessException;
 import com.devfalco.nummia.common.exception.NotFoundException;
+import com.devfalco.nummia.investment.b3.B3PositionParser;
 import com.devfalco.nummia.investment.dto.InvestmentRequest;
 import com.devfalco.nummia.investment.dto.InvestmentResponse;
 import com.devfalco.nummia.investment.dto.InvestmentSummaryResponse;
@@ -87,9 +88,96 @@ public class InvestmentService {
     private Investment manual(UUID userId, UUID id) {
         Investment i = repository.findByIdAndUserId(id, userId).orElseThrow(() -> NotFoundException.of("Investimento"));
         if (i.getSource() != InvestmentSource.MANUAL) {
-            throw new BusinessException("Este investimento vem do Open Finance e é atualizado pela instituição.");
+            throw new BusinessException(i.getSource() == InvestmentSource.B3
+                    ? "Este investimento veio da planilha da B3. Para atualizar, importe a planilha de novo."
+                    : "Este investimento vem do Open Finance e é atualizado pela instituição.");
         }
         return i;
+    }
+
+    /**
+     * Aplicações e resgates vindos da importação de extrato: soma (ou tira) o valor do investimento
+     * manual com o nome indicado, criando-o como renda fixa se ainda não existe. Saldo e valor
+     * aplicado andam juntos; o usuário pode corrigir o saldo depois (rendimentos).
+     *
+     * @param deltas nome do investimento -> valor (positivo = aplicação, negativo = resgate)
+     */
+    @Transactional
+    public void applyStatementMovements(UUID userId, Map<String, BigDecimal> deltas) {
+        for (var e : deltas.entrySet()) {
+            String name = e.getKey().length() <= 200 ? e.getKey() : e.getKey().substring(0, 200);
+            BigDecimal delta = e.getValue();
+            Investment i = repository.findFirstByUserIdAndSourceAndNameIgnoreCase(userId, InvestmentSource.MANUAL, name)
+                    .orElse(null);
+            if (i == null) {
+                if (delta.signum() <= 0) continue; // resgate de algo que o Nummia não conhecia
+                i = new Investment();
+                i.setUserId(userId);
+                i.setSource(InvestmentSource.MANUAL);
+                i.setName(name);
+                i.setType(InvestmentType.FIXED_INCOME);
+                i.setSubtype(subtypeFromName(name));
+                int space = name.indexOf(' ');
+                i.setInstitution(space > 0 && space < name.length() - 1 ? truncate(name.substring(space + 1), 120) : null);
+                i.setBalance(BigDecimal.ZERO);
+                i.setInvestedAmount(BigDecimal.ZERO);
+                i.setNote("Criado pela importação de extrato");
+            }
+            i.setBalance(nonNegative(i.getBalance().add(delta)));
+            BigDecimal invested = i.getInvestedAmount() == null ? BigDecimal.ZERO : i.getInvestedAmount();
+            i.setInvestedAmount(nonNegative(invested.add(delta)));
+            repository.save(i);
+        }
+    }
+
+    /**
+     * Substitui os investimentos vindos da B3 pelos da planilha de posição (é uma foto do dia).
+     *
+     * @return quantos investimentos foram importados
+     */
+    @Transactional
+    public int importB3(UUID userId, byte[] file) {
+        if (file == null || file.length == 0) throw new BusinessException("Envie a planilha da B3.");
+        if (file.length > 5 * 1024 * 1024) throw new BusinessException("A planilha passa de 5 MB.");
+        List<B3PositionParser.Position> positions = B3PositionParser.parse(file);
+        repository.deleteByUserIdAndSource(userId, InvestmentSource.B3);
+        repository.flush();
+        for (B3PositionParser.Position p : positions) {
+            Investment i = new Investment();
+            i.setUserId(userId);
+            i.setSource(InvestmentSource.B3);
+            i.setName(p.name());
+            i.setType(p.type());
+            i.setSubtype(p.subtype());
+            i.setInstitution(p.institution());
+            i.setCode(p.code());
+            i.setBalance(p.balance());
+            i.setInvestedAmount(p.investedAmount());
+            i.setQuantity(p.quantity());
+            i.setRateType(p.rateType());
+            i.setDueDate(p.dueDate());
+            repository.save(i);
+        }
+        return positions.size();
+    }
+
+    private static String subtypeFromName(String name) {
+        String upper = name.toUpperCase(java.util.Locale.ROOT);
+        for (String s : List.of("RDB", "CDB", "LCI", "LCA")) {
+            if (upper.startsWith(s + " ")) return s;
+        }
+        if (upper.startsWith("TESOURO")) return "TREASURY";
+        if (upper.startsWith("POUPANÇA") || upper.startsWith("POUPANCA")) return "SAVINGS";
+        if (upper.startsWith("CAIXINHA")) return "CDB";
+        return null;
+    }
+
+    private static BigDecimal nonNegative(BigDecimal v) {
+        return v.signum() < 0 ? BigDecimal.ZERO.setScale(2) : v.setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private static String truncate(String s, int max) {
+        return s.length() <= max ? s : s.substring(0, max);
     }
 
     private static void apply(Investment i, InvestmentRequest req) {

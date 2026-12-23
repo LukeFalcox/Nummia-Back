@@ -25,6 +25,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -48,6 +49,7 @@ public class StatementImportService {
     private final TransactionRepository transactions;
     private final TransactionService transactionService;
     private final PlanService plans;
+    private final com.devfalco.nummia.investment.InvestmentService investments;
 
     @Transactional(readOnly = true)
     public ImportPreviewResponse preview(UUID userId, UUID accountId, byte[] file) {
@@ -64,6 +66,7 @@ public class StatementImportService {
         CategorySuggester suggester = new CategorySuggester(activeCategories(userId), categoryHistory(userId));
         DuplicateIndex duplicates = duplicates(userId, accountId, parsed.rows());
         LocalDate today = LocalDate.now();
+        InvestmentMovementDetector investmentMoves = new InvestmentMovementDetector(account);
         CardPaymentDetector payments = new CardPaymentDetector(account,
                 accountRepository.findByUserIdAndArchivedFalseOrderByNameAsc(userId),
                 transactions.findTransfers(userId, accountId, today.minusYears(1), today));
@@ -79,7 +82,8 @@ public class StatementImportService {
                             || duplicates.takeTransfer(row.date(), type, amount, payment ? PAYMENT_DAYS : 0);
                     return new ImportPreviewResponse.Item(row.date(), row.description(), amount, type,
                             suggester.suggest(categoryType, row.description()), duplicate,
-                            payment, payment ? payments.counterpart(row) : null);
+                            payment, payment ? payments.counterpart(row) : null,
+                            payment ? null : investmentMoves.investmentName(row));
                 })
                 .toList();
         return new ImportPreviewResponse(parsed.format().name(), items, parsed.skipped());
@@ -89,6 +93,13 @@ public class StatementImportService {
     public ImportResult importAll(UUID userId, ImportRequest request) {
         accounts.get(userId, request.accountId());
         plans.consumeImport(userId);
+        Map<String, BigDecimal> investmentMoves = new LinkedHashMap<>();
+        for (ImportRequest.Item i : request.items()) {
+            if (i.investmentName() == null || i.investmentName().isBlank() || i.transferAccountId() != null) continue;
+            BigDecimal delta = i.type() == TransactionType.INCOME ? i.amount().negate() : i.amount();
+            investmentMoves.merge(i.investmentName().trim(), delta, BigDecimal::add);
+        }
+        investments.applyStatementMovements(userId, investmentMoves);
         List<TransactionRequest> requests = request.items().stream()
                 .map(i -> {
                     if (i.type() == TransactionType.TRANSFER) {

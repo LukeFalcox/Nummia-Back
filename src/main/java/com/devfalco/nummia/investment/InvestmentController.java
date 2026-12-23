@@ -19,7 +19,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.devfalco.nummia.common.exception.BusinessException;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Tag(name = "Investimentos", description = "Carteira de investimentos (manual e Open Finance)")
@@ -47,6 +54,16 @@ public class InvestmentController {
     @ResponseStatus(HttpStatus.CREATED)
     public InvestmentResponse create(@Valid @RequestBody InvestmentRequest request) {
         return service.create(currentUser.dataOwnerId(), request);
+    }
+
+    @Operation(summary = "Importa a planilha de posição da Área do Investidor da B3 (substitui a anterior)")
+    @PostMapping(path = "/import/b3", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, Integer> importB3(@RequestPart("file") MultipartFile file) {
+        try {
+            return Map.of("imported", service.importB3(currentUser.dataOwnerId(), file.getBytes()));
+        } catch (IOException e) {
+            throw new BusinessException("Não foi possível ler o arquivo enviado.");
+        }
     }
 
     @PutMapping("/{id}")

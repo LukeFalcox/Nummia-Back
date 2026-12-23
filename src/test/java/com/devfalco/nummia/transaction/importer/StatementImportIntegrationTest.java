@@ -183,4 +183,40 @@ class StatementImportIntegrationTest extends IntegrationTest {
         preview(token, bank, "Data,Valor,Identificador,Descrição\n10/12/2026,-300.00,a,Pagamento de fatura\n")
                 .andExpect(jsonPath("$.items[0].transfer").value(false));
     }
+
+    @Test
+    void applicationsAndWithdrawalsUpdateTheInvestmentsTab() throws Exception {
+        String token = registerUser();
+        String account = createAccount(token, "Nubank", "5000");
+        preview(token, account, """
+                Data,Valor,Identificador,Descrição
+                01/12/2026,-1000.00,a,Aplicação RDB
+                10/12/2026,-500.00,b,Aplicação RDB
+                15/12/2026,200.00,c,Resgate RDB
+                16/12/2026,-30.00,d,Uber *Trip
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].investmentName").doesNotExist())
+                .andExpect(jsonPath("$.items[1].investmentName").value("RDB Nubank"))
+                .andExpect(jsonPath("$.items[3].investmentName").value("RDB Nubank"));
+
+        String other = categoryId(token, "EXPENSE", "Outras despesas");
+        String otherIncome = categoryId(token, "INCOME", "Investimentos");
+        postJson(token, "/api/transactions/import", """
+                {"accountId":"%1$s","items":[
+                  {"date":"2026-12-01","description":"Aplicação RDB","amount":1000,"type":"EXPENSE","categoryId":"%2$s","investmentName":"RDB Nubank"},
+                  {"date":"2026-12-10","description":"Aplicação RDB","amount":500,"type":"EXPENSE","categoryId":"%2$s","investmentName":"RDB Nubank"},
+                  {"date":"2026-12-15","description":"Resgate RDB","amount":200,"type":"INCOME","categoryId":"%3$s","investmentName":"RDB Nubank"}
+                ]}""".formatted(account, other, otherIncome))
+                .andExpect(status().isCreated());
+
+        getJson(token, "/api/investments")
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("RDB Nubank"))
+                .andExpect(jsonPath("$[0].source").value("MANUAL"))
+                .andExpect(jsonPath("$[0].subtype").value("RDB"))
+                .andExpect(jsonPath("$[0].institution").value("Nubank"))
+                .andExpect(jsonPath("$[0].balance").value(1300))
+                .andExpect(jsonPath("$[0].investedAmount").value(1300));
+    }
 }
