@@ -20,6 +20,7 @@ import com.devfalco.nummia.user.User;
 import com.devfalco.nummia.user.UserRepository;
 import com.devfalco.nummia.user.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -42,6 +43,7 @@ public class AuthService {
     private final LoginAttemptService loginAttempts;
     private final TwoFactorChallengeStore twoFactorChallenges;
     private final TwoFactorService twoFactor;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public AuthResponse register(RegisterRequest req) {
@@ -57,6 +59,7 @@ public class AuthService {
         users.save(user);
         categoryService.createDefaults(user.getId());
         audit.log(user.getId(), "USER_REGISTERED");
+        events.publishEvent(new UserRegisteredEvent(user.getEmail(), user.getName()));
         return issueTokens(user);
     }
 
