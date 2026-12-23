@@ -35,7 +35,16 @@ public record ImportRequest(
              * Aplicação (EXPENSE) ou resgate (INCOME): soma ou tira o valor do investimento com
              * este nome na aba Investimentos, criando-o se preciso.
              */
-            @Size(max = 200) String investmentName
+            @Size(max = 200) String investmentName,
+            /**
+             * Com investmentName: só atualiza o investimento, sem criar o lançamento na conta (a
+             * aplicação já foi importada antes, por exemplo).
+             */
+            Boolean investmentOnly
     ) {
+        public boolean onlyInvestment() {
+            return Boolean.TRUE.equals(investmentOnly) && investmentName != null && !investmentName.isBlank()
+                    && transferAccountId == null;
+        }
     }
 }

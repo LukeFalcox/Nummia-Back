@@ -92,7 +92,11 @@ public class StatementImportService {
     @Transactional
     public ImportResult importAll(UUID userId, ImportRequest request) {
         accounts.get(userId, request.accountId());
-        plans.consumeImport(userId);
+        List<ImportRequest.Item> entries = request.items().stream().filter(i -> !i.onlyInvestment()).toList();
+        // Só atualizar investimentos (aplicações já importadas) não gasta a cota de importações.
+        if (!entries.isEmpty()) {
+            plans.consumeImport(userId);
+        }
         Map<String, BigDecimal> investmentMoves = new LinkedHashMap<>();
         for (ImportRequest.Item i : request.items()) {
             if (i.investmentName() == null || i.investmentName().isBlank() || i.transferAccountId() != null) continue;
@@ -100,7 +104,7 @@ public class StatementImportService {
             investmentMoves.merge(i.investmentName().trim(), delta, BigDecimal::add);
         }
         investments.applyStatementMovements(userId, investmentMoves);
-        List<TransactionRequest> requests = request.items().stream()
+        List<TransactionRequest> requests = entries.stream()
                 .map(i -> {
                     if (i.type() == TransactionType.TRANSFER) {
                         throw new BusinessException("Para importar uma transferência, informe a outra conta.");
@@ -115,7 +119,8 @@ public class StatementImportService {
                             request.accountId(), null, i.categoryId(), null, false, null);
                 })
                 .toList();
-        return new ImportResult(transactionService.createAll(userId, requests));
+        int created = requests.isEmpty() ? 0 : transactionService.createAll(userId, requests);
+        return new ImportResult(created, request.items().size() - entries.size());
     }
 
     private List<Category> activeCategories(UUID userId) {
