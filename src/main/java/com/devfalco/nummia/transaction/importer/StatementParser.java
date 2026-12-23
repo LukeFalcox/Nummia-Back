@@ -12,6 +12,7 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -43,6 +44,9 @@ public final class StatementParser {
     }
 
     public static Result parse(byte[] content) {
+        if (startsWith(content, "%PDF")) {
+            throw new BusinessException("Este arquivo é um PDF. No app ou site do banco, escolha exportar o extrato em OFX ou CSV.");
+        }
         String text = decode(content);
         if (text.isBlank()) {
             throw new BusinessException("O arquivo está vazio.");
@@ -56,6 +60,11 @@ public final class StatementParser {
             throw new BusinessException("O arquivo tem mais de %d lançamentos. Exporte um período menor.".formatted(MAX_ROWS));
         }
         return result;
+    }
+
+    private static boolean startsWith(byte[] content, String prefix) {
+        byte[] p = prefix.getBytes(StandardCharsets.US_ASCII);
+        return content.length >= p.length && Arrays.equals(content, 0, p.length, p, 0, p.length);
     }
 
     /** UTF-8 quando válido; senão Windows-1252 (comum em OFX e CSV de bancos brasileiros). */
