@@ -38,14 +38,14 @@ public class CardInvoiceService {
         return response(userId, card, p, today, list);
     }
 
-    /** A fatura aberta hoje e as seguintes (com as parcelas futuras), só com os totais. */
+    /** As {@code past} últimas fechadas, a aberta hoje e as seguintes (com as parcelas futuras), só com os totais. */
     @Transactional(readOnly = true)
-    public List<InvoiceResponse> upcoming(UUID userId, UUID accountId, int count) {
+    public List<InvoiceResponse> upcoming(UUID userId, UUID accountId, int count, int past) {
         FinancialAccount card = card(userId, accountId);
         LocalDate today = LocalDate.now();
         YearMonth month = InvoicePeriod.containing(today, card.getClosingDay(), card.getDueDay()).month();
         List<InvoiceResponse> result = new ArrayList<>();
-        for (int i = 0; i < Math.clamp(count, 1, 24); i++) {
+        for (int i = -Math.clamp(past, 0, 12); i < Math.clamp(count, 1, 24); i++) {
             InvoicePeriod p = InvoicePeriod.of(month.plusMonths(i), card.getClosingDay(), card.getDueDay());
             result.add(response(userId, card, p, today, null));
         }

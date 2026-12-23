@@ -41,11 +41,12 @@ public class AccountController {
         return invoices.invoice(currentUser.dataOwnerId(), id, month);
     }
 
-    @Operation(summary = "Totais da fatura aberta e das próximas (inclui parcelas futuras)")
+    @Operation(summary = "Totais da fatura aberta e das próximas (inclui parcelas futuras); past = quantas já fechadas vêm antes")
     @GetMapping("/{id}/invoices")
     public List<com.devfalco.nummia.account.invoice.InvoiceResponse> upcomingInvoices(
-            @PathVariable UUID id, @RequestParam(defaultValue = "12") int count) {
-        return invoices.upcoming(currentUser.dataOwnerId(), id, count);
+            @PathVariable UUID id, @RequestParam(defaultValue = "12") int count,
+            @RequestParam(defaultValue = "0") int past) {
+        return invoices.upcoming(currentUser.dataOwnerId(), id, count, past);
     }
 
     @Operation(summary = "Lista contas com saldo atual")

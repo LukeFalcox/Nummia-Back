@@ -17,10 +17,12 @@ public record AccountResponse(
         String color,
         boolean archived,
         Integer closingDay,
-        Integer dueDay
+        Integer dueDay,
+        /** Só em cartões de crédito. */
+        CardSummary card
 ) {
-    public static AccountResponse from(FinancialAccount a, BigDecimal currentBalance) {
+    public static AccountResponse from(FinancialAccount a, BigDecimal currentBalance, CardSummary card) {
         return new AccountResponse(a.getId(), a.getName(), a.getType(), a.getInstitution(), a.getInitialBalance(),
-                currentBalance, a.getCreditLimit(), a.getColor(), a.isArchived(), a.getClosingDay(), a.getDueDay());
+                currentBalance, a.getCreditLimit(), a.getColor(), a.isArchived(), a.getClosingDay(), a.getDueDay(), card);
     }
 }

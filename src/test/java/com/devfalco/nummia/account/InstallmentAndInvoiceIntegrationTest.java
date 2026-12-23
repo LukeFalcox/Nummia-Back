@@ -15,6 +15,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class InstallmentAndInvoiceIntegrationTest extends IntegrationTest {
 
+    @org.springframework.beans.factory.annotation.Autowired
+    AccountRepository accounts;
+    @org.springframework.beans.factory.annotation.Autowired
+    com.devfalco.nummia.notification.NotificationScheduler scheduler;
+
     private String createCard(String token) throws Exception {
         String body = postJson(token, "/api/accounts", """
                 {"name":"Cartão","type":"CREDIT_CARD","creditLimit":5000,"closingDay":3,"dueDay":10}""")
@@ -106,5 +111,72 @@ class InstallmentAndInvoiceIntegrationTest extends IntegrationTest {
                  "categoryId":"%s","installments":3}""".formatted(LocalDate.now(), account, salary))
                 .andExpect(status().isUnprocessableEntity());
         getJson(token, "/api/accounts/" + account + "/invoice").andExpect(status().isUnprocessableEntity());
+    }
+
+    private void transfer(String token, String from, String to, String amount, LocalDate date) throws Exception {
+        postJson(token, "/api/transactions", """
+                {"type":"TRANSFER","amount":%s,"description":"Pagamento","date":"%s","accountId":"%s",
+                 "destinationAccountId":"%s"}""".formatted(amount, date, from, to)).andExpect(status().isCreated());
+    }
+
+    @Test
+    void cardSeparatesClosedAndOpenInvoicesAndReservesInstallments() throws Exception {
+        String token = registerUser();
+        String bank = createAccount(token, "Banco", "5000");
+        String card = createCard(token);
+        String shopping = categoryId(token, "EXPENSE", "Compras");
+        LocalDate today = LocalDate.now();
+        var open = InvoicePeriod.containing(today, 3, 10);
+        var closed = InvoicePeriod.of(open.month().minusMonths(1), 3, 10);
+
+        createTransaction(token, "EXPENSE", "500", open.start().minusDays(1).toString(), card, shopping);
+        createTransaction(token, "EXPENSE", "100", today.toString(), card, shopping);
+        postJson(token, "/api/transactions", """
+                {"type":"EXPENSE","amount":1200,"description":"TV","date":"%s","accountId":"%s",
+                 "categoryId":"%s","installments":12}""".formatted(today, card, shopping))
+                .andExpect(status().isCreated());
+
+        getJson(token, "/api/accounts/" + card)
+                .andExpect(jsonPath("$.card.closedInvoice").value(500.00))
+                .andExpect(jsonPath("$.card.closedDueDate").value(closed.dueDate().toString()))
+                .andExpect(jsonPath("$.card.openInvoice").value(200.00))
+                // 500 + 100 + a compra inteira de 1.200
+                .andExpect(jsonPath("$.card.committed").value(1800.00))
+                .andExpect(jsonPath("$.card.availableLimit").value(3200.00));
+        getJson(token, "/api/accounts/" + bank).andExpect(jsonPath("$.card").doesNotExist());
+
+        // a fechada aparece antes da aberta quando pedida
+        getJson(token, "/api/accounts/" + card + "/invoices?count=2&past=1")
+                .andExpect(jsonPath("$.length()").value(3))
+                .andExpect(jsonPath("$[0].status").value("CLOSED"))
+                .andExpect(jsonPath("$[0].total").value(500.00))
+                .andExpect(jsonPath("$[1].status").value("OPEN"));
+
+        // pagar a fechada não mexe na aberta; o que passar adianta a aberta
+        transfer(token, bank, card, "500", today);
+        getJson(token, "/api/accounts/" + card)
+                .andExpect(jsonPath("$.card.closedInvoice").value(0.00))
+                .andExpect(jsonPath("$.card.openInvoice").value(200.00))
+                .andExpect(jsonPath("$.card.availableLimit").value(3700.00));
+        transfer(token, bank, card, "50", today);
+        getJson(token, "/api/accounts/" + card).andExpect(jsonPath("$.card.openInvoice").value(150.00));
+    }
+
+    @Test
+    void remindsClosedInvoiceUntilPaid() throws Exception {
+        String token = registerUser();
+        String card = createCard(token);
+        var open = InvoicePeriod.containing(LocalDate.now(), 3, 10);
+        var closed = InvoicePeriod.of(open.month().minusMonths(1), 3, 10);
+        createTransaction(token, "EXPENSE", "1500", open.start().minusDays(1).toString(), card,
+                categoryId(token, "EXPENSE", "Compras"));
+        java.util.UUID user = accounts.findById(java.util.UUID.fromString(card)).orElseThrow().getUserId();
+
+        scheduler.sendInvoiceReminders(user, closed.dueDate().minusDays(4));
+        getJson(token, "/api/notifications").andExpect(jsonPath("$.totalElements").value(0));
+        scheduler.sendInvoiceReminders(user, closed.dueDate().minusDays(2));
+        scheduler.sendInvoiceReminders(user, closed.dueDate().minusDays(1));
+        getJson(token, "/api/notifications").andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].message", org.hamcrest.Matchers.containsString("R$ 1.500,00")));
     }
 }

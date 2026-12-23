@@ -17,7 +17,7 @@ e guarda o resultado como artefato da execução por 30 dias.
 4. Em **Actions > Backup diário do banco > Run workflow**, rode uma vez e confira que
    aparece o artefato `nummia-AAAA-MM-DD_HHMM.dump.gpg`.
 
-Sem os dois segredos o workflow só mostra um aviso e não falha.
+Sem os dois segredos o workflow falha, e o GitHub avisa por e-mail: nenhum backup foi feito.
 
 ## Restaurar
 

@@ -24,7 +24,13 @@ public record ImportRequest(
             @NotBlank @Size(max = 160) String description,
             @NotNull @DecimalMin("0.01") @Digits(integer = 13, fraction = 2) BigDecimal amount,
             @NotNull TransactionType type,
-            @NotNull UUID categoryId
+            /** Obrigatória, exceto em transferências. */
+            UUID categoryId,
+            /**
+             * Se informada, o lançamento vira uma transferência com essa conta: tipo INCOME = o dinheiro
+             * veio dela, EXPENSE = foi para ela.
+             */
+            UUID transferAccountId
     ) {
     }
 }

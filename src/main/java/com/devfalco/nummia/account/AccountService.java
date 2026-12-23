@@ -2,6 +2,8 @@ package com.devfalco.nummia.account;
 
 import com.devfalco.nummia.account.dto.AccountRequest;
 import com.devfalco.nummia.account.dto.AccountResponse;
+import com.devfalco.nummia.account.dto.CardSummary;
+import com.devfalco.nummia.account.invoice.InvoicePeriod;
 import com.devfalco.nummia.common.Money;
 import com.devfalco.nummia.common.exception.ConflictException;
 import com.devfalco.nummia.common.exception.NotFoundException;
@@ -22,6 +24,8 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class AccountService {
 
+    private static final LocalDate FAR_FUTURE = LocalDate.of(9999, 12, 31);
+
     private final AccountRepository repository;
     private final TransactionRepository transactions;
     private final PlanService plans;
@@ -33,14 +37,14 @@ public class AccountService {
                 : repository.findByUserIdAndArchivedFalseOrderByNameAsc(userId);
         Map<UUID, BigDecimal> movements = movementsByAccount(userId, LocalDate.now());
         return accounts.stream()
-                .map(a -> AccountResponse.from(a, balance(a, movements)))
+                .map(a -> response(a, balance(a, movements)))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public AccountResponse find(UUID userId, UUID id) {
         FinancialAccount a = get(userId, id);
-        return AccountResponse.from(a, balance(a, movementsByAccount(userId, LocalDate.now())));
+        return response(a, balance(a, movementsByAccount(userId, LocalDate.now())));
     }
 
     /** Saldo consolidado das contas ativas na data informada. */
@@ -65,7 +69,7 @@ public class AccountService {
         a.setUserId(userId);
         apply(a, req, name);
         repository.save(a);
-        return AccountResponse.from(a, Money.of(a.getInitialBalance()));
+        return response(a, Money.of(a.getInitialBalance()));
     }
 
     @Transactional
@@ -79,7 +83,7 @@ public class AccountService {
             plans.checkCanAddAccount(userId); // desarquivar conta como uma conta nova
         }
         apply(a, req, name);
-        return AccountResponse.from(a, balance(a, movementsByAccount(userId, LocalDate.now())));
+        return response(a, balance(a, movementsByAccount(userId, LocalDate.now())));
     }
 
     @Transactional
@@ -93,6 +97,36 @@ public class AccountService {
 
     public FinancialAccount get(UUID userId, UUID id) {
         return repository.findByIdAndUserId(id, userId).orElseThrow(() -> NotFoundException.of("Conta"));
+    }
+
+    private AccountResponse response(FinancialAccount a, BigDecimal balance) {
+        CardSummary card = a.getType() == AccountType.CREDIT_CARD ? cardSummary(a, balance, LocalDate.now()) : null;
+        return AccountResponse.from(a, balance, card);
+    }
+
+    /** Separa a dívida do cartão em fatura fechada e aberta e calcula o limite livre. */
+    public CardSummary cardSummary(FinancialAccount a, BigDecimal balance, LocalDate today) {
+        InvoicePeriod open = InvoicePeriod.containing(today, a.getClosingDay(), a.getDueDay());
+        InvoicePeriod closed = InvoicePeriod.of(open.month().minusMonths(1), a.getClosingDay(), a.getDueDay());
+        BigDecimal debt = balance.negate();
+        BigDecimal openTotal = transactions.invoiceTotal(a.getUserId(), a.getId(), open.start(), open.end());
+        BigDecimal openUntilToday = transactions.invoiceTotal(a.getUserId(), a.getId(), open.start(), today);
+        BigDecimal future = transactions.invoiceTotal(a.getUserId(), a.getId(), today.plusDays(1), FAR_FUTURE);
+
+        // O que sobra da dívida fora do período aberto: positivo = falta pagar; negativo = pago adiantado.
+        BigDecimal closedDebt = debt.subtract(openUntilToday);
+        if (closedDebt.signum() < 0 || openTotal.signum() < 0) {
+            // Pagamento adiantado abate a fatura aberta; crédito na aberta abate a fechada.
+            BigDecimal net = closedDebt.add(openTotal);
+            boolean prepaid = closedDebt.signum() < 0;
+            openTotal = prepaid ? net : BigDecimal.ZERO;
+            closedDebt = prepaid ? BigDecimal.ZERO : net;
+        }
+        BigDecimal committed = debt.add(future).max(BigDecimal.ZERO);
+        BigDecimal available = a.getCreditLimit() == null ? null
+                : Money.of(a.getCreditLimit().subtract(committed).max(BigDecimal.ZERO));
+        return new CardSummary(Money.of(openTotal.max(BigDecimal.ZERO)), open.dueDate(),
+                Money.of(closedDebt.max(BigDecimal.ZERO)), closed.dueDate(), Money.of(committed), available);
     }
 
     private Map<UUID, BigDecimal> movementsByAccount(UUID userId, LocalDate until) {

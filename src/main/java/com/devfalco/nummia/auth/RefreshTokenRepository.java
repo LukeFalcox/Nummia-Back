@@ -12,11 +12,14 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
 
     Optional<RefreshToken> findByTokenHash(String tokenHash);
 
+    /** Encerra todas as sessões, inclusive a tolerância dos tokens recém-trocados. */
     @Modifying
-    @Query("update RefreshToken r set r.revoked = true where r.userId = :userId and r.revoked = false")
+    @Query("update RefreshToken r set r.revoked = true, r.rotatedAt = null where r.userId = :userId")
     int revokeAllByUserId(UUID userId);
 
     @Modifying
-    @Query("delete from RefreshToken r where r.expiresAt < :before or r.revoked = true")
-    int deleteExpiredOrRevoked(Instant before);
+    @Query("""
+            delete from RefreshToken r where r.expiresAt < :now
+              or (r.revoked = true and (r.rotatedAt is null or r.rotatedAt < :rotatedBefore))""")
+    int deleteExpiredOrRevoked(Instant now, Instant rotatedBefore);
 }

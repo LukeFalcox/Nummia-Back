@@ -31,6 +31,7 @@ public class NotificationScheduler {
     private final TransactionRepository transactions;
     private final NotificationService notifications;
     private final com.devfalco.nummia.bill.BillRepository bills;
+    private final com.devfalco.nummia.account.AccountService accounts;
 
     /** Todo dia 1º às 08h: resumo do mês anterior. */
     @Scheduled(cron = "${nummia.schedules.monthly-summary:0 0 8 1 * *}")
@@ -53,6 +54,7 @@ public class NotificationScheduler {
             try {
                 sendRecurringReminders(userId, today);
                 sendBillReminders(userId, today);
+                sendInvoiceReminders(userId, today);
             } catch (RuntimeException e) {
                 log.warn("Falha nos lembretes recorrentes do usuário {}: {}", userId, e.getMessage());
             }
@@ -89,6 +91,27 @@ public class NotificationScheduler {
                     "\"%s\" (R$ %s) %s. Marque como paga em Contas a pagar quando pagar."
                             .formatted(b.getDescription(), b.getAmount(), when),
                     "bill:" + b.getId() + (late ? ":late" : ":soon"));
+        }
+    }
+
+    /** Faturas de cartão fechadas e não pagas que vencem em até 3 dias ou já venceram. */
+    @Transactional
+    public void sendInvoiceReminders(UUID userId, LocalDate today) {
+        for (var a : accounts.list(userId, false)) {
+            var card = a.card();
+            if (card == null || card.closedDueDate() == null || card.closedInvoice().signum() == 0
+                    || card.closedDueDate().isAfter(today.plusDays(RECURRING_REMINDER_DAYS))) {
+                continue;
+            }
+            LocalDate due = card.closedDueDate();
+            boolean late = due.isBefore(today);
+            String when = late ? "venceu em " + due.format(BR_DATE)
+                    : due.equals(today) ? "vence hoje" : "vence em " + due.format(BR_DATE);
+            notifications.notify(userId, NotificationType.BILL_DUE, late ? Severity.WARNING : Severity.INFO,
+                    (late ? "Fatura vencida: " : "Fatura a pagar: ") + a.name(),
+                    "A fatura do cartão %s (%s) %s. Ao pagar, lance uma transferência da sua conta para o cartão."
+                            .formatted(a.name(), String.format(java.util.Locale.of("pt", "BR"), "R$ %,.2f", card.closedInvoice()), when),
+                    "invoice:" + a.id() + ":" + due + (late ? ":late" : ":soon"));
         }
     }
 

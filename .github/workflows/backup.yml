@@ -35,15 +35,13 @@ jobs:
       BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
     steps:
       - name: Conferir segredos
-        id: check
         run: |
           if [ -z "$SUPABASE_DB_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
-            echo "::warning::SUPABASE_DB_URL ou BACKUP_PASSPHRASE não configurado; backup pulado."
-            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::error::Backup NÃO foi feito: cadastre SUPABASE_DB_URL e BACKUP_PASSPHRASE nos segredos do repositório (docs/BACKUP.md)."
+            exit 1
           fi
 
       - name: Instalar cliente do Postgres 17
-        if: steps.check.outputs.skip != 'true'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq postgresql-common
@@ -51,7 +49,6 @@ jobs:
           sudo apt-get install -y -qq postgresql-client-17
 
       - name: pg_dump + criptografia
-        if: steps.check.outputs.skip != 'true'
         run: |
           set -euo pipefail
           STAMP=$(TZ=America/Sao_Paulo date +%Y-%m-%d_%H%M)
@@ -70,7 +67,6 @@ jobs:
           echo "FILE=$FILE.gpg" >> "$GITHUB_ENV"
 
       - name: Guardar artefato (30 dias)
-        if: steps.check.outputs.skip != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.FILE }}

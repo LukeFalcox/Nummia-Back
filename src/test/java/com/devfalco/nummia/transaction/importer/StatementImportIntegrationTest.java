@@ -101,4 +101,86 @@ class StatementImportIntegrationTest extends IntegrationTest {
         getJson(token, "/api/transactions?accountId=" + account)
                 .andExpect(jsonPath("$.totalElements").value(0));
     }
+
+    private String createCard(String token, String name) throws Exception {
+        String body = postJson(token, "/api/accounts", """
+                {"name":"%s","type":"CREDIT_CARD","creditLimit":5000}""".formatted(name))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        return JsonPath.read(body, "$.id");
+    }
+
+    @Test
+    void cardInvoicePaymentBecomesTransferAndIsNotCountedTwice() throws Exception {
+        String token = registerUser();
+        String bank = createAccount(token, "Banco", "1000");
+        String card = createCard(token, "Cartão");
+
+        // extrato do banco: a fatura vira transferência para o cartão; conta de consumo e compra, não
+        preview(token, bank, """
+                Data,Valor,Identificador,Descrição
+                10/12/2026,-300.00,a,Pagamento de fatura
+                11/12/2026,-90.00,b,Pagamento fatura Vivo
+                12/12/2026,-20.00,c,Pagamento com cartão de débito padaria
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items[0].transfer").value(false))
+                .andExpect(jsonPath("$.items[1].transfer").value(false))
+                .andExpect(jsonPath("$.items[2].transfer").value(true))
+                .andExpect(jsonPath("$.items[2].transferAccountId").value(card));
+
+        // no cartão, o mesmo pagamento (que caiu 2 dias depois) já consta como lançado
+        String invoice = """
+                date,title,amount
+                2026-12-05,Ifood,45.90
+                2026-12-12,Pagamento recebido,-300.00
+                """;
+        preview(token, card, invoice)
+                .andExpect(jsonPath("$.items[0].transfer").value(true))
+                .andExpect(jsonPath("$.items[0].transferAccountId").value(bank))
+                .andExpect(jsonPath("$.items[0].duplicate").value(false))
+                .andExpect(jsonPath("$.items[1].transfer").value(false));
+        postJson(token, "/api/transactions", """
+                {"type":"TRANSFER","amount":300,"description":"Fatura","date":"2026-12-10","accountId":"%s",
+                 "destinationAccountId":"%s"}""".formatted(bank, card)).andExpect(status().isCreated());
+        preview(token, card, invoice).andExpect(jsonPath("$.items[0].duplicate").value(true));
+        // reimportar o extrato do banco também reconhece
+        preview(token, bank, "Data,Valor,Identificador,Descrição\n10/12/2026,-300.00,a,Pagamento de fatura\n")
+                .andExpect(jsonPath("$.items[0].duplicate").value(true));
+    }
+
+    @Test
+    void importsTransfersInBothDirectionsWithoutIncomeOrExpense() throws Exception {
+        String token = registerUser();
+        String bank = createAccount(token, "Banco", "1000");
+        String card = createCard(token, "Cartão");
+        postJson(token, "/api/transactions/import", """
+                {"accountId":"%s","items":[
+                  {"date":"2026-12-10","description":"Pagamento recebido","amount":300,"type":"INCOME","transferAccountId":"%s"},
+                  {"date":"2026-12-11","description":"Devolução","amount":50,"type":"EXPENSE","transferAccountId":"%s"}
+                ]}""".formatted(card, bank, bank))
+                .andExpect(status().isCreated());
+        getJson(token, "/api/accounts/" + bank).andExpect(jsonPath("$.currentBalance").value(750.00));
+        getJson(token, "/api/accounts/" + card).andExpect(jsonPath("$.currentBalance").value(250.00));
+        getJson(token, "/api/analysis/summary?month=2026-12")
+                .andExpect(jsonPath("$.income").value(0.00)).andExpect(jsonPath("$.expense").value(0.00));
+    }
+
+    @Test
+    void cannotImportTransferToSomeoneElsesAccount() throws Exception {
+        String token = registerUser();
+        String bank = createAccount(token, "Banco", "0");
+        String foreign = createAccount(registerUser(), "Alheia", "0");
+        postJson(token, "/api/transactions/import", """
+                {"accountId":"%s","items":[
+                  {"date":"2026-12-10","description":"X","amount":10,"type":"EXPENSE","transferAccountId":"%s"}
+                ]}""".formatted(bank, foreign)).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void paymentWithoutAnyCardStaysAnExpense() throws Exception {
+        String token = registerUser();
+        String bank = createAccount(token, "Banco", "0");
+        preview(token, bank, "Data,Valor,Identificador,Descrição\n10/12/2026,-300.00,a,Pagamento de fatura\n")
+                .andExpect(jsonPath("$.items[0].transfer").value(false));
+    }
 }

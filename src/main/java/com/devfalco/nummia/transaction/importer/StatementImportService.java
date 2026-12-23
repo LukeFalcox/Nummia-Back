@@ -1,6 +1,8 @@
 package com.devfalco.nummia.transaction.importer;
 
+import com.devfalco.nummia.account.AccountRepository;
 import com.devfalco.nummia.account.AccountService;
+import com.devfalco.nummia.account.FinancialAccount;
 import com.devfalco.nummia.billing.PlanService;
 import com.devfalco.nummia.category.Category;
 import com.devfalco.nummia.category.CategoryRepository;
@@ -19,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -35,7 +39,11 @@ public class StatementImportService {
 
     private static final int HISTORY_SIZE = 2000;
 
+    /** O pagamento da fatura pode cair no cartão alguns dias depois de sair do banco. */
+    private static final int PAYMENT_DAYS = 5;
+
     private final AccountService accounts;
+    private final AccountRepository accountRepository;
     private final CategoryRepository categories;
     private final TransactionRepository transactions;
     private final TransactionService transactionService;
@@ -43,7 +51,7 @@ public class StatementImportService {
 
     @Transactional(readOnly = true)
     public ImportPreviewResponse preview(UUID userId, UUID accountId, byte[] file) {
-        accounts.get(userId, accountId);
+        FinancialAccount account = accounts.get(userId, accountId);
         plans.checkCanImport(userId);
         if (file == null || file.length == 0) {
             throw new BusinessException("Envie o arquivo do extrato.");
@@ -55,6 +63,10 @@ public class StatementImportService {
 
         CategorySuggester suggester = new CategorySuggester(activeCategories(userId), categoryHistory(userId));
         DuplicateIndex duplicates = duplicates(userId, accountId, parsed.rows());
+        LocalDate today = LocalDate.now();
+        CardPaymentDetector payments = new CardPaymentDetector(account,
+                accountRepository.findByUserIdAndArchivedFalseOrderByNameAsc(userId),
+                transactions.findTransfers(userId, accountId, today.minusYears(1), today));
 
         List<ImportPreviewResponse.Item> items = parsed.rows().stream()
                 .sorted(Comparator.comparing(StatementParser.Row::date).reversed())
@@ -62,9 +74,12 @@ public class StatementImportService {
                     TransactionType type = row.amount().signum() > 0 ? TransactionType.INCOME : TransactionType.EXPENSE;
                     BigDecimal amount = Money.of(row.amount().abs());
                     CategoryType categoryType = type == TransactionType.INCOME ? CategoryType.INCOME : CategoryType.EXPENSE;
+                    boolean payment = payments.isPayment(row);
+                    boolean duplicate = duplicates.take(row.date(), type, amount)
+                            || duplicates.takeTransfer(row.date(), type, amount, payment ? PAYMENT_DAYS : 0);
                     return new ImportPreviewResponse.Item(row.date(), row.description(), amount, type,
-                            suggester.suggest(categoryType, row.description()),
-                            duplicates.take(row.date(), type, amount));
+                            suggester.suggest(categoryType, row.description()), duplicate,
+                            payment, payment ? payments.counterpart(row) : null);
                 })
                 .toList();
         return new ImportPreviewResponse(parsed.format().name(), items, parsed.skipped());
@@ -77,7 +92,13 @@ public class StatementImportService {
         List<TransactionRequest> requests = request.items().stream()
                 .map(i -> {
                     if (i.type() == TransactionType.TRANSFER) {
-                        throw new BusinessException("A importação aceita apenas receitas e despesas.");
+                        throw new BusinessException("Para importar uma transferência, informe a outra conta.");
+                    }
+                    if (i.transferAccountId() != null) {
+                        boolean in = i.type() == TransactionType.INCOME;
+                        return new TransactionRequest(TransactionType.TRANSFER, i.amount(), i.description(), i.date(),
+                                in ? i.transferAccountId() : request.accountId(),
+                                in ? request.accountId() : i.transferAccountId(), null, null, false, null);
                     }
                     return new TransactionRequest(i.type(), i.amount(), i.description(), i.date(),
                             request.accountId(), null, i.categoryId(), null, false, null);
@@ -106,12 +127,19 @@ public class StatementImportService {
         DuplicateIndex index = new DuplicateIndex();
         transactions.findByAccountAndPeriod(userId, accountId, from, to)
                 .forEach(t -> index.add(t.getDate(), t.getType(), Money.of(t.getAmount())));
+        transactions.findTransfers(userId, accountId, from.minusDays(PAYMENT_DAYS), to.plusDays(PAYMENT_DAYS))
+                .forEach(t -> index.addTransfer(t.getDate(), t.getAccount().getId().equals(accountId)
+                        ? TransactionType.EXPENSE : TransactionType.INCOME, Money.of(t.getAmount())));
         return index;
     }
 
     /** Conta quantas movimentações já existem por data, tipo e valor; cada uma "absorve" um lançamento do arquivo. */
     private static final class DuplicateIndex {
+        private record Transfer(LocalDate date, TransactionType direction, BigDecimal amount) {
+        }
+
         private final Map<String, Integer> counts = new HashMap<>();
+        private final List<Transfer> transfers = new ArrayList<>();
 
         private static String key(LocalDate date, TransactionType type, BigDecimal amount) {
             return date + "|" + type + "|" + amount.stripTrailingZeros().toPlainString();
@@ -119,6 +147,20 @@ public class StatementImportService {
 
         void add(LocalDate date, TransactionType type, BigDecimal amount) {
             counts.merge(key(date, type, amount), 1, Integer::sum);
+        }
+
+        void addTransfer(LocalDate date, TransactionType direction, BigDecimal amount) {
+            transfers.add(new Transfer(date, direction, amount));
+        }
+
+        /** Transferência já lançada (à mão ou pelo extrato da outra conta), com até {@code days} de diferença. */
+        boolean takeTransfer(LocalDate date, TransactionType direction, BigDecimal amount, int days) {
+            Transfer match = transfers.stream()
+                    .filter(t -> t.direction() == direction && t.amount().compareTo(amount) == 0
+                            && Math.abs(ChronoUnit.DAYS.between(t.date(), date)) <= days)
+                    .min(Comparator.comparingLong(t -> Math.abs(ChronoUnit.DAYS.between(t.date(), date))))
+                    .orElse(null);
+            return match != null && transfers.remove(match);
         }
 
         boolean take(LocalDate date, TransactionType type, BigDecimal amount) {
