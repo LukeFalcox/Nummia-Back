@@ -20,8 +20,11 @@ public record ImportPreviewResponse(String format, List<Item> items, int skipped
      * @param duplicate  já existe na conta uma movimentação com a mesma data, tipo e valor
      * @param transfer   é pagamento de fatura: dinheiro que muda de conta, não receita nem despesa
      * @param transferAccountId a outra conta da transferência, quando dá para saber
+     * @param investmentName    aplicação ou resgate: investimento da aba Investimentos que o
+     *                          lançamento atualiza (ex.: "RDB Nubank"); nulo nos demais
      */
     public record Item(LocalDate date, String description, BigDecimal amount, TransactionType type,
-                       UUID categoryId, boolean duplicate, boolean transfer, UUID transferAccountId) {
+                       UUID categoryId, boolean duplicate, boolean transfer, UUID transferAccountId,
+                       String investmentName) {
     }
 }

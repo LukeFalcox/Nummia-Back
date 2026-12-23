@@ -30,7 +30,12 @@ public record ImportRequest(
              * Se informada, o lançamento vira uma transferência com essa conta: tipo INCOME = o dinheiro
              * veio dela, EXPENSE = foi para ela.
              */
-            UUID transferAccountId
+            UUID transferAccountId,
+            /**
+             * Aplicação (EXPENSE) ou resgate (INCOME): soma ou tira o valor do investimento com
+             * este nome na aba Investimentos, criando-o se preciso.
+             */
+            @Size(max = 200) String investmentName
     ) {
     }
 }

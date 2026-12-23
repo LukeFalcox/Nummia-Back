@@ -13,4 +13,10 @@ public interface InvestmentRepository extends JpaRepository<Investment, UUID> {
     List<Investment> findByConnectionId(UUID connectionId);
 
     Optional<Investment> findByIdAndUserId(UUID id, UUID userId);
+
+    Optional<Investment> findFirstByUserIdAndSourceAndNameIgnoreCase(UUID userId, InvestmentSource source, String name);
+
+    List<Investment> findByUserIdAndSource(UUID userId, InvestmentSource source);
+
+    void deleteByUserIdAndSource(UUID userId, InvestmentSource source);
 }
