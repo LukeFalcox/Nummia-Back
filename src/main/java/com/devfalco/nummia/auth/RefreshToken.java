@@ -10,6 +10,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -36,10 +37,20 @@ public class RefreshToken {
     @Column(name = "revoked", nullable = false)
     private boolean revoked;
 
+    /** Quando foi trocado por um token novo; nulo se foi revogado por outro motivo (saída, troca de senha). */
+    @Column(name = "rotated_at")
+    private Instant rotatedAt;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
     public boolean isActive() {
         return !revoked && expiresAt.isAfter(Instant.now());
+    }
+
+    /** Trocado há pouco: outra aba do mesmo navegador pode ter enviado o mesmo token ao mesmo tempo. */
+    public boolean isRecentlyRotated(Duration grace) {
+        Instant now = Instant.now();
+        return rotatedAt != null && rotatedAt.isAfter(now.minus(grace)) && expiresAt.isAfter(now);
     }
 }

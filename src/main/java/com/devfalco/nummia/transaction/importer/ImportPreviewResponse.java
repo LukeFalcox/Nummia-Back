@@ -18,8 +18,10 @@ public record ImportPreviewResponse(String format, List<Item> items, int skipped
      * @param amount     valor positivo
      * @param categoryId categoria sugerida
      * @param duplicate  já existe na conta uma movimentação com a mesma data, tipo e valor
+     * @param transfer   é pagamento de fatura: dinheiro que muda de conta, não receita nem despesa
+     * @param transferAccountId a outra conta da transferência, quando dá para saber
      */
     public record Item(LocalDate date, String description, BigDecimal amount, TransactionType type,
-                       UUID categoryId, boolean duplicate) {
+                       UUID categoryId, boolean duplicate, boolean transfer, UUID transferAccountId) {
     }
 }

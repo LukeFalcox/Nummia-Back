@@ -118,6 +118,16 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
             where t.userId = :userId and t.account.id = :accountId and t.date between :from and :to""")
     List<Transaction> findByAccountAndPeriod(UUID userId, UUID accountId, LocalDate from, LocalDate to);
 
+    /** Transferências que saem ou entram em uma conta no período. */
+    @EntityGraph(attributePaths = {"account", "destinationAccount"})
+    @Query("""
+            select t from Transaction t
+            where t.userId = :userId and t.type = com.devfalco.nummia.transaction.TransactionType.TRANSFER
+              and (t.account.id = :accountId or t.destinationAccount.id = :accountId)
+              and t.date between :from and :to
+            order by t.date desc, t.createdAt desc""")
+    List<Transaction> findTransfers(UUID userId, UUID accountId, LocalDate from, LocalDate to);
+
     /** Receitas e despesas mais recentes com categoria (para sugerir categorias ao importar). */
     @EntityGraph(attributePaths = {"category"})
     @Query("""

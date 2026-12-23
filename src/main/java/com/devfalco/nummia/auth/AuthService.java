@@ -25,12 +25,16 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
 public class AuthService {
+
+    /** Por quanto tempo um refresh token recém-trocado ainda é aceito (outra aba, resposta perdida). */
+    static final Duration ROTATION_GRACE = Duration.ofSeconds(60);
 
     private final UserRepository users;
     private final RefreshTokenRepository refreshTokens;
@@ -133,16 +137,19 @@ public class AuthService {
     public AuthResponse refresh(String rawToken) {
         RefreshToken token = refreshTokens.findByTokenHash(TokenHasher.sha256(rawToken))
                 .orElseThrow(() -> new UnauthorizedException("Refresh token inválido."));
-        if (token.isRevoked()) {
+        if (token.isRevoked() && !token.isRecentlyRotated(ROTATION_GRACE)) {
             // Reuso de token revogado: possível vazamento. Revoga todas as sessões do usuário.
             refreshTokens.revokeAllByUserId(token.getUserId());
             audit.log(token.getUserId(), "REFRESH_TOKEN_REUSE");
             throw new UnauthorizedException("Refresh token inválido.");
         }
-        if (!token.isActive()) {
-            throw new UnauthorizedException("Refresh token expirado.");
+        if (!token.isRevoked()) {
+            if (!token.isActive()) {
+                throw new UnauthorizedException("Refresh token expirado.");
+            }
+            token.setRevoked(true);
+            token.setRotatedAt(Instant.now());
         }
-        token.setRevoked(true);
         User user = users.findById(token.getUserId())
                 .orElseThrow(() -> new UnauthorizedException("Refresh token inválido."));
         return issueTokens(user);
@@ -152,6 +159,7 @@ public class AuthService {
     public void logout(String rawToken) {
         refreshTokens.findByTokenHash(TokenHasher.sha256(rawToken)).ifPresent(token -> {
             token.setRevoked(true);
+            token.setRotatedAt(null);
             audit.log(token.getUserId(), "LOGOUT");
         });
     }
@@ -159,7 +167,7 @@ public class AuthService {
     @Scheduled(cron = "0 0 3 * * *")
     @Transactional
     public void purgeExpiredTokens() {
-        refreshTokens.deleteExpiredOrRevoked(Instant.now());
+        refreshTokens.deleteExpiredOrRevoked(Instant.now(), Instant.now().minus(ROTATION_GRACE));
     }
 
     private AuthResponse issueTokens(User user) {
