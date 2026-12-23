@@ -219,4 +219,34 @@ class StatementImportIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$[0].balance").value(1300))
                 .andExpect(jsonPath("$[0].investedAmount").value(1300));
     }
+
+    @Test
+    void alreadyImportedApplicationsCanUpdateOnlyTheInvestment() throws Exception {
+        String token = registerUser();
+        String account = createAccount(token, "Nubank", "5000");
+        String other = categoryId(token, "EXPENSE", "Outras despesas");
+        // importada antes da correção: virou só um débito na conta
+        createTransaction(token, "EXPENSE", "1000.00", "2026-12-01", account, other);
+
+        preview(token, account, """
+                Data,Valor,Identificador,Descrição
+                01/12/2026,-1000.00,a,Aplicação RDB
+                """)
+                .andExpect(jsonPath("$.items[0].duplicate").value(true))
+                .andExpect(jsonPath("$.items[0].investmentName").value("RDB Nubank"));
+
+        postJson(token, "/api/transactions/import", """
+                {"accountId":"%s","items":[
+                  {"date":"2026-12-01","description":"Aplicação RDB","amount":1000,"type":"EXPENSE",
+                   "investmentName":"RDB Nubank","investmentOnly":true}
+                ]}""".formatted(account))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.imported").value(0))
+                .andExpect(jsonPath("$.investmentsUpdated").value(1));
+
+        getJson(token, "/api/investments").andExpect(jsonPath("$[0].balance").value(1000));
+        // o débito não dobra e a cota de importações do Grátis não é gasta
+        getJson(token, "/api/accounts/" + account).andExpect(jsonPath("$.currentBalance").value(4000));
+        getJson(token, "/api/billing/plan").andExpect(jsonPath("$.usage.imports.used").value(0));
+    }
 }
