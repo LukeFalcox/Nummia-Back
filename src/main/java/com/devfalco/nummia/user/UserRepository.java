@@ -32,4 +32,18 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             order by u.createdAt
             """)
     List<User> findWithoutTransactions(Instant from, Instant to, String sentAction);
+
+    /**
+     * Quem aceita notificações e ainda não tem {@code sentAction} na auditoria para o mês
+     * ({@code details}). Endereços {@code .test} são contas de teste e não existem.
+     */
+    @Query("""
+            select u from User u
+            where u.notificationsEnabled = true
+              and lower(u.email) not like '%.test'
+              and not exists (select 1 from AuditLog a
+                              where a.userId = u.id and a.action = :sentAction and a.details = :month)
+            order by u.createdAt
+            """)
+    List<User> findWithoutMonthlyReport(String sentAction, String month);
 }
