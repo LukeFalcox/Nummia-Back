@@ -66,6 +66,13 @@ public class InvestmentController {
         }
     }
 
+    @Operation(summary = "Remove todos os investimentos importados da planilha da B3")
+    @DeleteMapping("/import/b3")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void clearB3() {
+        service.clearB3(currentUser.dataOwnerId());
+    }
+
     @PutMapping("/{id}")
     public InvestmentResponse update(@PathVariable UUID id, @Valid @RequestBody InvestmentRequest request) {
         return service.update(currentUser.dataOwnerId(), id, request);

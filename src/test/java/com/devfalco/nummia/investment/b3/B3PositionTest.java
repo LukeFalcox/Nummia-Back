@@ -17,6 +17,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -102,6 +103,65 @@ class B3PositionTest extends IntegrationTest {
                         .file(new MockMultipartFile("file", "x.csv", "text/csv", "a,b".getBytes(StandardCharsets.UTF_8)))
                         .header("Authorization", "Bearer " + token))
                 .andExpect(status().isUnprocessableEntity());
+    }
+
+    /** Extrato de Movimentação da B3 (operações, não saldo), com dados fictícios. */
+    static List<List<Object>> movementSheet() {
+        return List.of(
+                List.of("Entrada/Saída", "Data", "Movimentação", "Produto", "Instituição", "Quantidade",
+                        "Preço unitário", "Valor da Operação"),
+                List.of("Credito", "10/12/2026", "Rendimento", "ABCD11 - FUNDO FICTICIO FII", "CORRETORA X", 100, 0.9, 90),
+                List.of("Credito", "05/12/2026", "Transferência - Liquidação", "WXYZ3 - EMPRESA FICTICIA S.A.",
+                        "CORRETORA X", 50, 20, 1000),
+                List.of("Credito", "01/12/2026", "COMPRA / VENDA", "CDB - CDB999 - BANCO FICTICIO", "CORRETORA X", 3000, 1, 3000));
+    }
+
+    @Test
+    void movementReportIsNotCountedAsInvestments() throws Exception {
+        // "Movimentação" contém "acao": antes virava a aba de Ações e somava cada operação como saldo.
+        assertThat(B3PositionParser.kind("Movimentação")).isNull();
+        assertThat(B3PositionParser.kind("Ações")).isNotNull();
+        assertThat(B3PositionParser.kind("Fundo de Investimento")).isNotNull();
+
+        Map<String, List<List<Object>>> onlyMovements = new LinkedHashMap<>();
+        onlyMovements.put("Movimentação", movementSheet());
+        assertThatThrownBy(() -> B3PositionParser.parse(xlsx(onlyMovements)))
+                .hasMessageContaining("Movimentação")
+                .hasMessageContaining("Posição");
+
+        // Mesmo com outro nome de aba, a coluna "Valor da Operação" denuncia o extrato.
+        Map<String, List<List<Object>>> renamed = new LinkedHashMap<>();
+        renamed.put("Acoes", movementSheet());
+        assertThatThrownBy(() -> B3PositionParser.parse(xlsx(renamed))).hasMessageContaining("Posição");
+
+        Map<String, List<List<Object>>> mixed = new LinkedHashMap<>();
+        mixed.put("Movimentação", movementSheet());
+        mixed.put("Acoes", List.of(
+                List.of("Produto", "Instituição", "Código de Negociação", "Quantidade", "Valor Atualizado"),
+                List.of("WXYZ3 - EMPRESA FICTICIA S.A.", "CORRETORA X", "WXYZ3", 50, 1100)));
+        List<B3PositionParser.Position> positions = B3PositionParser.parse(xlsx(mixed));
+        assertThat(positions).hasSize(1);
+        assertThat(positions.getFirst().balance()).isEqualByComparingTo("1100");
+    }
+
+    @Test
+    void importingTheMovementReportKeepsThePreviousSnapshot() throws Exception {
+        String token = registerUser();
+        mvc.perform(multipart("/api/investments/import/b3")
+                        .file(new MockMultipartFile("file", "posicao.xlsx", "application/octet-stream", sample()))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        Map<String, List<List<Object>>> onlyMovements = new LinkedHashMap<>();
+        onlyMovements.put("Movimentação", movementSheet());
+        mvc.perform(multipart("/api/investments/import/b3")
+                        .file(new MockMultipartFile("file", "movimentacao.xlsx", "application/octet-stream", xlsx(onlyMovements)))
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnprocessableEntity());
+        getJson(token, "/api/investments/summary")
+                .andExpect(jsonPath("$.totalBalance").value(2140 + 5250 + 5100));
+
+        deleteReq(token, "/api/investments/import/b3").andExpect(status().isNoContent());
+        getJson(token, "/api/investments").andExpect(jsonPath("$.length()").value(0));
     }
 
     /** Monta um .xlsx: textos como inlineStr na primeira aba e sharedStrings nas demais. */

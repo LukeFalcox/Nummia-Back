@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Lê a planilha de posição da Área do Investidor da B3 (Extratos > Posição > baixar em Excel).
@@ -37,10 +38,19 @@ public final class B3PositionParser {
             throw new BusinessException("Envie a planilha .xlsx baixada da Área do Investidor da B3 (Extratos > Posição).");
         }
         List<Position> positions = new ArrayList<>();
+        boolean movementReport = false;
         for (Map.Entry<String, List<List<String>>> sheet : XlsxReader.read(file).entrySet()) {
+            if (isMovementReport(sheet.getKey(), sheet.getValue())) {
+                movementReport = true;
+                continue;
+            }
             Kind kind = kind(sheet.getKey());
             if (kind == null) continue;
             parseSheet(kind, sheet.getValue(), positions);
+        }
+        if (positions.isEmpty() && movementReport) {
+            throw new BusinessException("Esta é a planilha de Movimentação (compras, vendas e rendimentos), que não diz quanto você tem hoje. "
+                    + "Na Área do Investidor da B3, baixe Extratos > Posição em Excel e envie essa.");
         }
         if (positions.isEmpty()) {
             throw new BusinessException("Não encontramos investimentos nesta planilha. Baixe a posição na Área do Investidor da B3 (Extratos > Posição).");
@@ -51,17 +61,37 @@ public final class B3PositionParser {
     private record Kind(InvestmentType type, String subtype) {
     }
 
+    /** Palavras inteiras: "Movimentação" contém "acao", mas não é a aba de Ações. */
+    private static boolean has(String text, String regex) {
+        return Pattern.compile("\\b(" + regex + ")\\b").matcher(text).find();
+    }
+
     static Kind kind(String sheetName) {
         String s = normalize(sheetName);
-        if (s.contains("tesouro")) return new Kind(InvestmentType.FIXED_INCOME, "TREASURY");
+        if (has(s, MOVEMENT_SHEETS)) return null;
+        if (has(s, "tesouro")) return new Kind(InvestmentType.FIXED_INCOME, "TREASURY");
         if (s.contains("renda fixa")) return new Kind(InvestmentType.FIXED_INCOME, null);
-        if (s.contains("imobiliario") || s.equals("fii") || s.contains("fiis")) return new Kind(InvestmentType.EQUITY, "REAL_ESTATE_FUND");
-        if (s.contains("bdr")) return new Kind(InvestmentType.EQUITY, "BDR");
-        if (s.contains("etf")) return new Kind(InvestmentType.ETF, "ETF");
-        if (s.contains("fundo")) return new Kind(InvestmentType.MUTUAL_FUND, null);
-        if (s.contains("acao") || s.contains("acoes")) return new Kind(InvestmentType.EQUITY, "STOCK");
-        if (s.contains("coe")) return new Kind(InvestmentType.COE, "STRUCTURED_NOTE");
+        if (has(s, "imobiliarios?|fii|fiis")) return new Kind(InvestmentType.EQUITY, "REAL_ESTATE_FUND");
+        if (has(s, "bdrs?")) return new Kind(InvestmentType.EQUITY, "BDR");
+        if (has(s, "etfs?")) return new Kind(InvestmentType.ETF, "ETF");
+        if (has(s, "fundos?")) return new Kind(InvestmentType.MUTUAL_FUND, null);
+        if (has(s, "acao|acoes")) return new Kind(InvestmentType.EQUITY, "STOCK");
+        if (has(s, "coes?")) return new Kind(InvestmentType.COE, "STRUCTURED_NOTE");
         return null; // empréstimo de ativos, opções, termo... ficam de fora
+    }
+
+    /** Extratos de Movimentação, Negociação e Eventos listam operações, não o saldo de hoje. */
+    private static final String MOVEMENT_SHEETS = "movimentacao|movimentacoes|negociacao|negociacoes|eventos|proventos";
+
+    static boolean isMovementReport(String sheetName, List<List<String>> rows) {
+        if (has(normalize(sheetName), MOVEMENT_SHEETS)) return true;
+        for (int i = 0; i < Math.min(rows.size(), 30); i++) {
+            for (String c : rows.get(i)) {
+                String n = normalize(c);
+                if (n.equals("entrada/saida") || n.equals("valor da operacao") || n.equals("tipo de movimentacao")) return true;
+            }
+        }
+        return false;
     }
 
     private static void parseSheet(Kind kind, List<List<String>> rows, List<Position> out) {
@@ -75,8 +105,9 @@ public final class B3PositionParser {
         if (header < 0) return;
         Columns c = new Columns(rows.get(header));
         int product = c.find("produto");
+        // Só colunas de saldo: "valor da operação" e afins são de extrato, não de posição.
         int value = c.find("valor atualizado curva", "valor atualizado", "valor liquido", "valor bruto",
-                "valor atualizado mtm", "valor");
+                "valor atualizado mtm", "valor de mercado", "saldo");
         if (product < 0 || value < 0) return;
         int institution = c.find("instituicao");
         int code = c.find("codigo de negociacao");
