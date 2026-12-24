@@ -161,6 +161,12 @@ public class InvestmentService {
         return positions.size();
     }
 
+    /** Tira da aba todos os investimentos vindos da planilha da B3 (os manuais e do Open Finance ficam). */
+    @Transactional
+    public void clearB3(UUID userId) {
+        repository.deleteByUserIdAndSource(userId, InvestmentSource.B3);
+    }
+
     private static String subtypeFromName(String name) {
         String upper = name.toUpperCase(java.util.Locale.ROOT);
         for (String s : List.of("RDB", "CDB", "LCI", "LCA")) {
