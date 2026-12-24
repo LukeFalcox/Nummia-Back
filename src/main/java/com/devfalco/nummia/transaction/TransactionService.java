@@ -77,9 +77,15 @@ public class TransactionService {
         if (req.installments() != null && req.installments() > 1) {
             return createInstallments(userId, req);
         }
+        return createSingle(userId, currentUser.idOrNull(), req);
+    }
+
+    /** Lançamento simples fora de uma requisição autenticada (ex.: WhatsApp), dizendo quem lançou. */
+    @Transactional
+    public TransactionResponse createSingle(UUID userId, UUID createdBy, TransactionRequest req) {
         Transaction t = new Transaction();
         t.setUserId(userId);
-        t.setCreatedBy(currentUser.idOrNull());
+        t.setCreatedBy(createdBy);
         apply(userId, t, req);
         repository.save(t);
         audit.log(userId, "TRANSACTION_CREATED", "Transaction", t.getId(), t.getType() + " " + t.getAmount());

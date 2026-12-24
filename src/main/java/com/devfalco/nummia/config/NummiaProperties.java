@@ -29,8 +29,32 @@ public record NummiaProperties(
         @Valid @NotNull Turnstile turnstile,
         @Valid @NotNull TwoFactor twoFactor,
         @Valid @NotNull Billing billing,
-        @Valid @NotNull OpenFinance openFinance
+        @Valid @NotNull OpenFinance openFinance,
+        @Valid @NotNull Whatsapp whatsapp
 ) {
+
+    /**
+     * Lançar gastos pelo WhatsApp (Cloud API da Meta). Sem as credenciais, o recurso fica desligado:
+     * o webhook recusa tudo e o card não aparece em Configurações.
+     *
+     * @param number                   número do Nummia com DDI, só dígitos (link wa.me)
+     * @param phoneNumberId            id do número na Meta
+     * @param accessToken              token permanente (usuário do sistema)
+     * @param appSecret                chave secreta do app, que assina o webhook
+     * @param verifyToken              token escolhido por nós ao cadastrar o webhook
+     * @param baseUrl                  Graph API com a versão
+     * @param maxRepliesPerMonth       teto de respostas por mês, somando todo mundo: a Meta dá 1.000
+     *                                 grátis por número. Passou do teto, o gasto entra sem resposta
+     * @param maxRepliesPerUserPerMonth teto por pessoa, para uma só não gastar a cota de todas
+     */
+    public record Whatsapp(String number, String phoneNumberId, String accessToken, String appSecret,
+                           String verifyToken, @NotBlank String baseUrl,
+                           @Min(0) int maxRepliesPerMonth, @Min(0) int maxRepliesPerUserPerMonth) {
+        public boolean enabled() {
+            return java.util.stream.Stream.of(number, phoneNumberId, accessToken, appSecret, verifyToken)
+                    .noneMatch(v -> v == null || v.isBlank());
+        }
+    }
 
     /**
      * Open Finance pela Pluggy (aba de investimentos). Sem {@code clientId}/{@code clientSecret},

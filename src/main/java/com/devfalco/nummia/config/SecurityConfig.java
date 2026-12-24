@@ -42,6 +42,7 @@ public class SecurityConfig {
             "/api/auth/forgot-password",
             "/api/auth/reset-password",
             "/api/billing/webhook/asaas",
+            "/api/whatsapp/webhook",
             "/v3/api-docs/**",
             "/swagger-ui/**",
             "/swagger-ui.html",

@@ -64,6 +64,8 @@ SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
 | `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` | Credenciais da Pluggy (Open Finance na aba Investimentos) | vazio = só lançamento manual |
 | `PLUGGY_INCLUDE_SANDBOX` | Mostra as instituições de teste da Pluggy no widget | `false` |
 | `FREE_MAX_OPEN_FINANCE_CONNECTIONS` | Instituições conectadas no plano Grátis | `0` (só Premium) |
+| `WHATSAPP_NUMBER`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | Lançar gastos pelo WhatsApp ([passo a passo](docs/WHATSAPP.md)) | vazio = desligado |
+| `WHATSAPP_MAX_REPLIES_PER_MONTH`, `WHATSAPP_MAX_REPLIES_PER_USER` | Teto mensal de respostas no WhatsApp, total e por pessoa | `900` / `100` |
 
 ## Arquitetura
 
@@ -110,6 +112,7 @@ Todos sob `/api`, autenticados com `Authorization: Bearer <accessToken>` (exceto
 | Metas | `GET /goals?status=`, `POST`, `GET/PUT/DELETE /goals/{id}`, `GET/POST /goals/{id}/contributions` |
 | Investimentos | `GET/POST /investments`, `GET /investments/summary`, `PUT/DELETE /investments/{id}` (só manuais) |
 | Open Finance | `GET /open-finance/status`, `POST /open-finance/connect-token`, `GET/POST /open-finance/connections`, `POST /open-finance/connections/{id}/sync`, `DELETE /open-finance/connections/{id}` |
+| WhatsApp | `GET/DELETE /whatsapp`, `POST /whatsapp/link-code`, `PUT /whatsapp/default-account`, `GET/POST /whatsapp/webhook` (Meta) |
 | Dashboard | `GET /dashboard?month=yyyy-MM` |
 | Análises | `GET /analysis/summary`, `/evolution`, `/comparison`, `/anomalies`, `/recommendations`, `/budget-suggestions` |
 | Assistente | `POST /assistant/chat`, `GET/DELETE /assistant/messages`, `GET /assistant/context` |
