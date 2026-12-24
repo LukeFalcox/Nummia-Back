@@ -2,6 +2,7 @@ package com.devfalco.nummia.account;
 
 import com.devfalco.nummia.account.dto.AccountRequest;
 import com.devfalco.nummia.account.dto.AccountResponse;
+import com.devfalco.nummia.household.PersonFilter;
 import com.devfalco.nummia.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -51,8 +52,9 @@ public class AccountController {
 
     @Operation(summary = "Lista contas com saldo atual")
     @GetMapping
-    public List<AccountResponse> list(@RequestParam(defaultValue = "false") boolean includeArchived) {
-        return service.list(currentUser.dataOwnerId(), includeArchived);
+    public List<AccountResponse> list(@RequestParam(defaultValue = "false") boolean includeArchived,
+                                      @RequestParam(defaultValue = "ALL") PersonFilter person) {
+        return service.list(currentUser.dataOwnerId(), includeArchived, person);
     }
 
     @GetMapping("/{id}")

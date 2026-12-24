@@ -1,5 +1,6 @@
 package com.devfalco.nummia.transaction.dto;
 
+import com.devfalco.nummia.household.PersonFilter;
 import com.devfalco.nummia.transaction.TransactionType;
 
 import java.math.BigDecimal;
@@ -15,6 +16,7 @@ public record TransactionFilter(
         BigDecimal minAmount,
         BigDecimal maxAmount,
         Boolean recurring,
-        String search
+        String search,
+        PersonFilter person
 ) {
 }

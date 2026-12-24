@@ -154,7 +154,7 @@ public class WhatsappMessageService {
                 problems.add("Não achei o valor em: " + shorten(line));
                 continue;
             }
-            if (active == null) active = activeAccounts(ownerId);
+            if (active == null) active = activeAccounts(ownerId, userId);
             String description = entry.description();
             FinancialAccount account = null;
             for (FinancialAccount a : active) {
@@ -175,7 +175,7 @@ public class WhatsappMessageService {
             if (description.isBlank()) description = entry.income() ? "Receita pelo WhatsApp" : "Gasto pelo WhatsApp";
             created.add(transactionService.createSingle(ownerId, userId, new TransactionRequest(
                     entry.income() ? TransactionType.INCOME : TransactionType.EXPENSE, entry.amount(), description,
-                    entry.date(), account.getId(), null, categoryId, null, false, null)));
+                    entry.date(), account.getId(), null, categoryId, null, false, null, null)));
         }
         if (created.isEmpty()) return String.join("\n", problems) + "\n\n" + EXAMPLES;
 
@@ -205,13 +205,13 @@ public class WhatsappMessageService {
     }
 
     /** Contas ativas, a preferida primeiro. Sem nenhuma, cria a "Carteira", como o app faz. */
-    private List<FinancialAccount> activeAccounts(UUID ownerId) {
+    private List<FinancialAccount> activeAccounts(UUID ownerId, UUID userId) {
         List<FinancialAccount> active = accounts.findByUserIdAndArchivedFalseOrderByNameAsc(ownerId);
         if (active.isEmpty()) {
             String name = "Carteira";
             for (int n = 2; accounts.existsByUserIdAndNameIgnoreCase(ownerId, name); n++) name = "Carteira " + n;
             UUID id = accountService.create(ownerId, new AccountRequest(name, AccountType.WALLET, null, BigDecimal.ZERO,
-                    null, null, false, null, null)).id();
+                    null, null, false, null, null, userId.toString())).id();
             return List.of(accountService.get(ownerId, id));
         }
         return active.stream().sorted(Comparator.comparingInt(a -> ACCOUNT_ORDER.indexOf(a.getType()))).toList();

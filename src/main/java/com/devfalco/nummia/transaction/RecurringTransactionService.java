@@ -71,6 +71,7 @@ public class RecurringTransactionService {
         int day = head.getRecurrenceDay() != null ? head.getRecurrenceDay() : head.getDate().getDayOfMonth();
         Transaction t = new Transaction();
         t.setUserId(head.getUserId());
+        t.setPersonId(head.getPersonId());
         t.setAccount(head.getAccount());
         t.setDestinationAccount(head.getDestinationAccount());
         t.setCategory(head.getCategory());

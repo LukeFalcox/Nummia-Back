@@ -1,6 +1,7 @@
 package com.devfalco.nummia.dashboard;
 
 import com.devfalco.nummia.dashboard.dto.DashboardResponse;
+import com.devfalco.nummia.household.PersonFilter;
 import com.devfalco.nummia.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,7 +25,8 @@ public class DashboardController {
 
     @Operation(summary = "Indicadores do mês (yyyy-MM; padrão: mês atual)")
     @GetMapping
-    public DashboardResponse dashboard(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return service.build(currentUser.dataOwnerId(), month);
+    public DashboardResponse dashboard(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+                                       @RequestParam(defaultValue = "ALL") PersonFilter person) {
+        return service.build(currentUser.dataOwnerId(), month, person);
     }
 }

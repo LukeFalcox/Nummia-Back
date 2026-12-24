@@ -19,6 +19,8 @@ public record AccountRequest(
         @Pattern(regexp = "^#[0-9A-Fa-f]{6}$", message = "Cor deve estar no formato #RRGGBB") String color,
         Boolean archived,
         @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(31) Integer closingDay,
-        @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(31) Integer dueDay
+        @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(31) Integer dueDay,
+        /** De quem é: id da pessoa ou SHARED (da casa). Ausente: quem lança; ao editar, não muda. */
+        String person
 ) {
 }

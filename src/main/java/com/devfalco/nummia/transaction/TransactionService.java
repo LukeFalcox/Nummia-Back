@@ -10,6 +10,8 @@ import com.devfalco.nummia.common.Money;
 import com.devfalco.nummia.common.exception.BusinessException;
 import com.devfalco.nummia.common.exception.NotFoundException;
 import com.devfalco.nummia.common.web.PageResponse;
+import com.devfalco.nummia.household.HouseholdPeople;
+import com.devfalco.nummia.household.PersonFilter;
 import com.devfalco.nummia.transaction.dto.TransactionFilter;
 import com.devfalco.nummia.transaction.dto.TransactionRequest;
 import com.devfalco.nummia.transaction.dto.TransactionResponse;
@@ -34,6 +36,7 @@ public class TransactionService {
     private final ApplicationEventPublisher events;
     private final AuditService audit;
     private final com.devfalco.nummia.security.CurrentUser currentUser;
+    private final HouseholdPeople people;
 
     @Transactional(readOnly = true)
     public PageResponse<TransactionResponse> search(UUID userId, TransactionFilter filter, Pageable pageable) {
@@ -58,7 +61,7 @@ public class TransactionService {
         List<Transaction> list = repository.findAll(TransactionSpecifications.matching(userId, filter), pageable)
                 .getContent();
         audit.log(userId, "TRANSACTIONS_EXPORTED", "Transaction", null, list.size() + " movimentações");
-        return TransactionCsvExporter.export(list);
+        return TransactionCsvExporter.export(list, people.names(userId));
     }
 
     @Transactional(readOnly = true)
@@ -67,8 +70,8 @@ public class TransactionService {
     }
 
     @Transactional(readOnly = true)
-    public List<TransactionResponse> recent(UUID userId, int limit) {
-        return repository.findRecent(userId, java.time.LocalDate.now(), PageRequest.of(0, limit)).stream()
+    public List<TransactionResponse> recent(UUID userId, int limit, PersonFilter who) {
+        return repository.findRecent(userId, java.time.LocalDate.now(), who, PageRequest.of(0, limit)).stream()
                 .map(TransactionResponse::from).toList();
     }
 
@@ -86,6 +89,7 @@ public class TransactionService {
         Transaction t = new Transaction();
         t.setUserId(userId);
         t.setCreatedBy(createdBy);
+        t.setPersonId(people.resolve(userId, req.person(), null, createdBy != null ? createdBy : userId));
         apply(userId, t, req);
         repository.save(t);
         audit.log(userId, "TRANSACTION_CREATED", "Transaction", t.getId(), t.getType() + " " + t.getAmount());
@@ -100,6 +104,7 @@ public class TransactionService {
             throw new BusinessException("Uma parcela não pode ser recorrente.");
         }
         apply(userId, t, req);
+        t.setPersonId(people.resolve(userId, req.person(), t.getPersonId(), t.getPersonId()));
         audit.log(userId, "TRANSACTION_UPDATED", "Transaction", t.getId(), t.getType() + " " + t.getAmount());
         publish(t);
         return TransactionResponse.from(t);
@@ -147,16 +152,18 @@ public class TransactionService {
         }
         java.math.BigDecimal first = total.subtract(part.multiply(java.math.BigDecimal.valueOf(n - 1)));
         UUID group = UUID.randomUUID();
+        UUID person = people.resolve(userId, req.person(), null, currentPerson(userId));
         String description = req.description().trim();
         if (description.length() > 150) description = description.substring(0, 150).trim();
         List<Transaction> created = new java.util.ArrayList<>();
         for (int i = 1; i <= n; i++) {
             var single = new TransactionRequest(req.type(), i == 1 ? first : part,
                     description + " (" + i + "/" + n + ")", req.date().plusMonths(i - 1), req.accountId(),
-                    null, req.categoryId(), req.notes(), false, null);
+                    null, req.categoryId(), req.notes(), false, null, null);
             Transaction t = new Transaction();
             t.setUserId(userId);
             t.setCreatedBy(currentUser.idOrNull());
+            t.setPersonId(person);
             apply(userId, t, single);
             t.setInstallmentGroup(group);
             t.setInstallmentNumber(i);
@@ -169,13 +176,15 @@ public class TransactionService {
         return TransactionResponse.from(created.getFirst());
     }
 
-    /** Grava vários lançamentos de uma vez (importação de extrato). */
+    /** Grava vários lançamentos da mesma pessoa de uma vez (importação de extrato). */
     @Transactional
-    public int createAll(UUID userId, List<TransactionRequest> requests) {
+    public int createAll(UUID userId, String requestedPerson, List<TransactionRequest> requests) {
+        UUID person = people.resolve(userId, requestedPerson, null, currentPerson(userId));
         List<Transaction> created = requests.stream().map(req -> {
             Transaction t = new Transaction();
             t.setUserId(userId);
             t.setCreatedBy(currentUser.idOrNull());
+            t.setPersonId(person);
             apply(userId, t, req);
             return t;
         }).toList();
@@ -188,6 +197,12 @@ public class TransactionService {
                 .distinct()
                 .forEach(events::publishEvent);
         return created.size();
+    }
+
+    /** Quem está lançando; fora de uma requisição, o dono dos dados. */
+    private UUID currentPerson(UUID ownerId) {
+        UUID id = currentUser.idOrNull();
+        return id != null ? id : ownerId;
     }
 
     private Transaction get(UUID userId, UUID id) {

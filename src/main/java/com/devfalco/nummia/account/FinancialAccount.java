@@ -53,4 +53,8 @@ public class FinancialAccount extends BaseEntity {
 
     @Column(nullable = false)
     private boolean archived;
+
+    /** De quem é, na conta família (null = da casa). */
+    @Column(name = "person_id")
+    private UUID personId;
 }

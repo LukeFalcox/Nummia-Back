@@ -21,7 +21,9 @@ public record BillResponse(
         boolean monthly,
         String status,
         LocalDate paidAt,
-        UUID transactionId
+        UUID transactionId,
+        /** De quem é (null = da casa). */
+        UUID personId
 ) {
     public static BillResponse from(Bill b, LocalDate today) {
         var a = b.getAccount();
@@ -30,6 +32,7 @@ public record BillResponse(
         return new BillResponse(b.getId(), b.getType(), b.getDescription(), b.getAmount(), b.getDueDate(),
                 a == null ? null : new TransactionResponse.Ref(a.getId(), a.getName()),
                 c == null ? null : new TransactionResponse.CategoryRef(c.getId(), c.getName(), c.getColor(), c.getIcon()),
-                b.getNotes(), b.isMonthly(), status, b.getPaidAt(), b.getTransactionId());
+                b.getNotes(), b.isMonthly(), status, b.getPaidAt(), b.getTransactionId(),
+                b.getPersonId());
     }
 }

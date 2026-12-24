@@ -24,6 +24,8 @@ public record TransactionRequest(
         Boolean recurring,
         /** Só na criação de despesas: divide o valor total em parcelas mensais (2 a 48). */
         @jakarta.validation.constraints.Min(value = 1, message = "Parcelas devem ser de 1 a 48")
-        @jakarta.validation.constraints.Max(value = 48, message = "Parcelas devem ser de 1 a 48") Integer installments
+        @jakarta.validation.constraints.Max(value = 48, message = "Parcelas devem ser de 1 a 48") Integer installments,
+        /** De quem é: id da pessoa ou SHARED (da casa). Ausente: quem lança; ao editar, não muda. */
+        String person
 ) {
 }

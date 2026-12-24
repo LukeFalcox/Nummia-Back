@@ -127,6 +127,15 @@ Dicas para o formulário:
 - Ao trocar o tipo (receita, despesa ou transferência), recarregue as categorias com `categoryApi.list('INCOME' | 'EXPENSE')` e mostre o campo "conta de destino" só para transferência.
 - `amount` é sempre positivo. O sinal vem do `type`. Na listagem, mostre despesas em vermelho com "−" e receitas em verde com "+".
 
+### De quem é (conta família)
+
+Contas, contas a pagar e movimentações têm `personId`: a pessoa a quem pertencem, ou ausente quando são da casa (dos dois). É diferente de `createdBy`, que é só quem lançou.
+
+- **Gravar:** mande `person` com o id da pessoa ou `"SHARED"` (da casa). Sem o campo, fica com quem está criando; numa edição, não muda.
+- **Filtrar:** `?person=<id>` ou `?person=SHARED` em `/transactions` (e `/export`), `/accounts`, `/bills`, `/dashboard` e `/analysis/summary`, `/evolution`, `/comparison` e `/anomalies`. Sem o parâmetro, vem tudo.
+- **Herda:** pagar uma conta, repetir um lançamento e gerar parcelas mantêm a pessoa. A importação usa a pessoa da conta escolhida.
+- No `/dashboard`, orçamentos e metas são sempre da casa toda.
+
 ### Contas e cartões
 | Ação | Endpoint | Função |
 |---|---|---|
