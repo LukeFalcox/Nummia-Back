@@ -79,6 +79,7 @@ public record NummiaProperties(
      * @param freeMaxGoals              metas ativas no plano Grátis
      * @param freeMaxAssistantQuestions perguntas ao assistente por mês no plano Grátis
      * @param freeMaxImports            importações de extrato por mês no plano Grátis
+     * @param freeMaxHouseholdPeople    pessoas na conta família do plano Grátis, contando o dono (0 ou 1 = só Premium)
      * @param freeMaxOpenFinanceConnections conexões do Open Finance no plano Grátis (0 = só Premium)
      */
     public record Billing(@Valid @NotNull Asaas asaas,
@@ -88,6 +89,7 @@ public record NummiaProperties(
                           @Min(0) int freeMaxGoals,
                           @Min(0) int freeMaxAssistantQuestions,
                           @Min(0) int freeMaxImports,
+                          @Min(0) int freeMaxHouseholdPeople,
                           @Min(0) int freeMaxOpenFinanceConnections) {
     }
 

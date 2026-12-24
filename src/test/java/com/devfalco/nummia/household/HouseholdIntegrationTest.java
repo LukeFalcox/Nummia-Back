@@ -43,12 +43,45 @@ class HouseholdIntegrationTest extends IntegrationTest {
     }
 
     @Test
-    void freePlanCannotInvite() throws Exception {
+    void freePlanInvitesOnePerson() throws Exception {
         String owner = registerUser();
+        getJson(owner, "/api/household")
+                .andExpect(jsonPath("$.premium").value(false))
+                .andExpect(jsonPath("$.maxMembers").value(2));
+        String member = registerUser();
+        String token = inviteToken(owner, me(member, "$.email"));
+
+        // o convite pendente já ocupa a vaga
+        inviteIsOverTheFreeLimit(owner);
+        // convidar de novo o mesmo e-mail só troca o convite
+        token = inviteToken(owner, me(member, "$.email"));
+
+        postJson(member, "/api/household/invites/token/" + token + "/accept", "{}")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.people.length()").value(2));
+        inviteIsOverTheFreeLimit(owner);
+
+        // com o Premium, cabem mais pessoas
+        makePremium(owner);
+        getJson(owner, "/api/household").andExpect(jsonPath("$.maxMembers").value(4));
+        inviteToken(owner, "outra@nummia.test");
+    }
+
+    private void inviteIsOverTheFreeLimit(String owner) throws Exception {
         postJson(owner, "/api/household/invites", """
                 {"email":"alguem@nummia.test"}""")
                 .andExpect(status().isPaymentRequired())
                 .andExpect(jsonPath("$.limit").value("HOUSEHOLD"));
+    }
+
+    @Test
+    void invitesPerDayAreLimited() throws Exception {
+        String owner = registerUser();
+        for (int i = 0; i < HouseholdService.MAX_INVITES_PER_DAY; i++) {
+            inviteToken(owner, "repetido@nummia.test");
+        }
+        postJson(owner, "/api/household/invites", """
+                {"email":"repetido@nummia.test"}""").andExpect(status().isTooManyRequests());
     }
 
     @Test

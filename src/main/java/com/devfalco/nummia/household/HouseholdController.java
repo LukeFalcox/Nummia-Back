@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
 
-@Tag(name = "Conta família", description = "Duas ou mais pessoas no mesmo orçamento (Premium)")
+@Tag(name = "Conta família", description = "Duas ou mais pessoas no mesmo orçamento (2 no Grátis, mais no Premium)")
 @RestController
 @RequestMapping("/api/household")
 @RequiredArgsConstructor
@@ -35,7 +35,7 @@ public class HouseholdController {
         return service.overview(currentUser.id());
     }
 
-    @Operation(summary = "Convida uma pessoa por e-mail (Premium); devolve o link do convite")
+    @Operation(summary = "Convida uma pessoa por e-mail, até o limite do plano; devolve o link do convite")
     @PostMapping("/invites")
     @ResponseStatus(HttpStatus.CREATED)
     public InviteCreatedResponse invite(@Valid @RequestBody InviteRequest request) {
