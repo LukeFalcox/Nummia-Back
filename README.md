@@ -63,6 +63,7 @@ SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
 | `SENTRY_ENVIRONMENT` | Ambiente mostrado no Sentry | `production` |
 | `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` | Credenciais da Pluggy (Open Finance na aba Investimentos) | vazio = só lançamento manual |
 | `PLUGGY_INCLUDE_SANDBOX` | Mostra as instituições de teste da Pluggy no widget | `false` |
+| `FREE_MAX_HOUSEHOLD_PEOPLE` | Pessoas na conta família no plano Grátis, contando o dono | `2` (0 ou 1 = só Premium) |
 | `FREE_MAX_OPEN_FINANCE_CONNECTIONS` | Instituições conectadas no plano Grátis | `0` (só Premium) |
 | `WHATSAPP_NUMBER`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | Lançar gastos pelo WhatsApp ([passo a passo](docs/WHATSAPP.md)) | vazio = desligado |
 | `WHATSAPP_MAX_REPLIES_PER_MONTH`, `WHATSAPP_MAX_REPLIES_PER_USER` | Teto mensal de respostas no WhatsApp, total e por pessoa | `900` / `100` |

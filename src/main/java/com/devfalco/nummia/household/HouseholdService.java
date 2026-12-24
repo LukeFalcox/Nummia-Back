@@ -1,12 +1,14 @@
 package com.devfalco.nummia.household;
 
 import com.devfalco.nummia.account.AccountRepository;
+import com.devfalco.nummia.audit.AuditLogRepository;
 import com.devfalco.nummia.audit.AuditService;
 import com.devfalco.nummia.billing.PlanLimitException;
 import com.devfalco.nummia.billing.PlanService;
 import com.devfalco.nummia.common.exception.BusinessException;
 import com.devfalco.nummia.common.exception.ConflictException;
 import com.devfalco.nummia.common.exception.NotFoundException;
+import com.devfalco.nummia.common.exception.TooManyRequestsException;
 import com.devfalco.nummia.config.NummiaProperties;
 import com.devfalco.nummia.email.EmailService;
 import com.devfalco.nummia.household.dto.HouseholdResponse;
@@ -30,7 +32,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 /**
- * Conta família/casal (Premium): o dono convida pessoas por e-mail e quem aceita passa a ver e
+ * Conta família/casal (2 pessoas no Grátis, mais no Premium): o dono convida pessoas por e-mail e quem aceita passa a ver e
  * lançar nos dados do dono. Os dados próprios do membro ficam guardados e voltam se ele sair.
  */
 @Service
@@ -38,6 +40,9 @@ import java.util.UUID;
 public class HouseholdService {
 
     static final Duration INVITE_TTL = Duration.ofDays(7);
+    /** Cada convite envia um e-mail: o teto evita usar a conta para mandar spam. */
+    static final int MAX_INVITES_PER_DAY = 10;
+    private static final String INVITE_SENT = "HOUSEHOLD_INVITE_SENT";
 
     private final HouseholdMemberRepository members;
     private final HouseholdInviteRepository invites;
@@ -47,8 +52,9 @@ public class HouseholdService {
     private final EmailService email;
     private final NummiaProperties properties;
     private final AuditService audit;
+    private final AuditLogRepository auditLogs;
 
-    /** Pessoas na conta, incluindo o dono. */
+    /** Pessoas na conta do Premium, incluindo o dono. */
     @Value("${nummia.plans.household-max-members:4}")
     private int maxMembers;
 
@@ -68,8 +74,13 @@ public class HouseholdService {
                 : invites.findByOwnerIdAndAcceptedAtIsNullAndExpiresAtAfterOrderByCreatedAt(ownerId, Instant.now())
                 .stream().map(i -> new HouseholdResponse.Invite(i.getId(), i.getEmail(), i.getExpiresAt())).toList();
         if ("NONE".equals(role) && !pending.isEmpty()) role = "OWNER";
-        return new HouseholdResponse(role, person(owner, true, null), people, pending, maxMembers,
-                plans.isPremium(ownerId));
+        boolean premium = plans.isPremium(ownerId);
+        return new HouseholdResponse(role, person(owner, true, null), people, pending, maxPeople(premium),
+                premium);
+    }
+
+    private int maxPeople(boolean premium) {
+        return premium ? maxMembers : Math.min(maxMembers, properties.billing().freeMaxHouseholdPeople());
     }
 
     @Transactional
@@ -77,7 +88,9 @@ public class HouseholdService {
         if (members.findByMemberId(userId).isPresent()) {
             throw new BusinessException("Só quem criou a conta família pode convidar pessoas.");
         }
-        if (!plans.isPremium(userId)) {
+        boolean premium = plans.isPremium(userId);
+        int limit = maxPeople(premium);
+        if (limit < 2) {
             throw new PlanLimitException("HOUSEHOLD", "A conta família faz parte do Premium.");
         }
         User owner = users.findById(userId).orElseThrow(() -> NotFoundException.of("Usuário"));
@@ -97,9 +110,19 @@ public class HouseholdService {
         pending.stream().filter(i -> i.getEmail().equalsIgnoreCase(address)).forEach(invites::delete);
         long taken = 1 + members.countByOwnerId(userId)
                 + pending.stream().filter(i -> !i.getEmail().equalsIgnoreCase(address)).count();
-        if (taken >= maxMembers) {
+        if (taken >= limit) {
+            if (!premium && limit < maxMembers) {
+                throw new PlanLimitException("HOUSEHOLD",
+                        "O plano Grátis permite até %d pessoas na conta família, contando você e os convites pendentes. Assine o Premium para ter até %d."
+                                .formatted(limit, maxMembers));
+            }
             throw new BusinessException("A conta família aceita até %d pessoas, contando você e os convites pendentes."
-                    .formatted(maxMembers));
+                    .formatted(limit));
+        }
+        if (auditLogs.countByUserIdAndActionAndCreatedAtAfter(userId, INVITE_SENT, now.minus(Duration.ofDays(1)))
+                >= MAX_INVITES_PER_DAY) {
+            throw new TooManyRequestsException("Você já enviou muitos convites hoje. Tente de novo amanhã.",
+                    Duration.ofDays(1));
         }
         String raw = TokenHasher.newToken();
         HouseholdInvite invite = new HouseholdInvite();
@@ -111,7 +134,7 @@ public class HouseholdService {
         invites.save(invite);
         String link = properties.frontendUrl() + "/convite/" + URLEncoder.encode(raw, StandardCharsets.UTF_8);
         email.sendHouseholdInvite(address, owner.getName(), link, INVITE_TTL);
-        audit.log(userId, "HOUSEHOLD_INVITE_SENT", "HouseholdInvite", invite.getId(), address);
+        audit.log(userId, INVITE_SENT, "HouseholdInvite", invite.getId(), address);
         return new InviteCreatedResponse(invite.getId(), address, invite.getExpiresAt(), link);
     }
 
