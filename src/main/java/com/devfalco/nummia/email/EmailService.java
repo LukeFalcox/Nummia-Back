@@ -1,5 +1,9 @@
 package com.devfalco.nummia.email;
 
+import com.devfalco.nummia.analysis.dto.CategoryComparison;
+import com.devfalco.nummia.analysis.dto.PeriodComparison;
+import com.devfalco.nummia.common.Money;
+import com.devfalco.nummia.common.Periods;
 import com.devfalco.nummia.config.NummiaProperties;
 import jakarta.mail.internet.MimeMessage;
 import lombok.extern.slf4j.Slf4j;
@@ -10,8 +14,12 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.HtmlUtils;
 
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Envio de e-mails transacionais. Usa SMTP quando configurado ({@code spring.mail.host});
@@ -182,6 +190,102 @@ public class EmailService {
                 """.formatted(HtmlUtils.htmlEscape(firstName), HtmlUtils.htmlEscape(link),
                 HtmlUtils.htmlEscape(settingsLink));
         return send(to, subject, text, html);
+    }
+
+    /**
+     * Resumo do mês anterior, com link para a tela Relatórios. É síncrono para que o agendador só
+     * marque como enviado o que o servidor de e-mail aceitou.
+     *
+     * @return {@code true} se o servidor de e-mail aceitou a mensagem
+     */
+    public boolean sendMonthlyReport(String to, String name, PeriodComparison report, String link,
+                                     String settingsLink) {
+        String firstName = firstName(name);
+        String month = Periods.format(report.currentMonth());
+        String subject = "Seu resumo de " + month;
+        List<String> totals = monthTotals(report);
+        List<String> rises = categoriesThatRose(report);
+
+        String text = """
+                Olá, %s!
+
+                Seu mês de %s no Nummia:
+
+                %s
+                %s
+                Veja o relatório completo, com a evolução dos últimos 12 meses e o PDF:
+
+                %s
+
+                Você recebe este resumo uma vez por mês. Para não receber mais avisos, desligue as
+                notificações em: %s
+                """.formatted(firstName, month, bullets(totals),
+                rises.isEmpty() ? "" : "\nO que mais subiu em relação ao mês anterior:\n\n" + bullets(rises) + "\n",
+                link, settingsLink);
+        String html = """
+                <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#0f172a">
+                  <h2 style="color:#047857">Seu resumo de %s</h2>
+                  <p>Olá, %s! Este foi o seu mês no Nummia:</p>
+                  %s
+                  %s
+                  <p style="margin:28px 0">
+                    <a href="%s" style="background:#047857;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">
+                      Ver o relatório completo
+                    </a>
+                  </p>
+                  <p>Nele você encontra os gastos fora do padrão, a evolução dos últimos 12 meses e o PDF.</p>
+                  <p style="font-size:13px;color:#475569">Você recebe este resumo uma vez por mês. Para não receber mais
+                  avisos, desligue as notificações nas <a href="%s" style="color:#475569">configurações</a>.</p>
+                </div>
+                """.formatted(month, HtmlUtils.htmlEscape(firstName), htmlList(totals),
+                rises.isEmpty() ? "" : "<p><strong>O que mais subiu em relação ao mês anterior</strong></p>" + htmlList(rises),
+                HtmlUtils.htmlEscape(link), HtmlUtils.htmlEscape(settingsLink));
+        return send(to, subject, text, html);
+    }
+
+    private static List<String> monthTotals(PeriodComparison report) {
+        List<String> lines = new ArrayList<>();
+        // Quem só lança gastos não tem receita: sem ela, "faltou dinheiro" seria um engano.
+        boolean hasIncome = report.currentIncome().signum() > 0;
+        if (hasIncome) {
+            lines.add("Receitas: " + Money.format(report.currentIncome()));
+        }
+        String expense = "Despesas: " + Money.format(report.currentExpense());
+        if (report.previousExpense().signum() > 0) {
+            BigDecimal difference = report.currentExpense().subtract(report.previousExpense());
+            expense += difference.signum() == 0 ? " (igual ao mês anterior)"
+                    : " (%s a %s que no mês anterior)".formatted(Money.format(difference.abs()),
+                    difference.signum() > 0 ? "mais" : "menos");
+        }
+        lines.add(expense);
+        if (hasIncome) {
+            BigDecimal result = report.currentIncome().subtract(report.currentExpense());
+            lines.add(result.signum() >= 0 ? "Sobrou: " + Money.format(result)
+                    : "Faltou: " + Money.format(result.negate()));
+        }
+        return lines;
+    }
+
+    /** Até 3 categorias; vazio quando não há mês anterior para comparar. */
+    private static List<String> categoriesThatRose(PeriodComparison report) {
+        if (report.previousExpense().signum() == 0) {
+            return List.of();
+        }
+        return report.categories().stream()
+                .filter(c -> c.difference().signum() > 0 && c.trend() != CategoryComparison.Trend.STABLE)
+                .limit(3)
+                .map(c -> "%s: %s a mais, total de %s".formatted(c.name(), Money.format(c.difference()),
+                        Money.format(c.current())))
+                .toList();
+    }
+
+    private static String bullets(List<String> lines) {
+        return "- " + String.join("\n- ", lines);
+    }
+
+    private static String htmlList(List<String> lines) {
+        return lines.stream().map(line -> "<li style=\"margin:6px 0\">" + HtmlUtils.htmlEscape(line) + "</li>")
+                .collect(Collectors.joining("", "<ul style=\"padding-left:20px\">", "</ul>"));
     }
 
     private static String firstName(String name) {

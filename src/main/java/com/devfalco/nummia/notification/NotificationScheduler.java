@@ -71,10 +71,11 @@ public class NotificationScheduler {
             return;
         }
         BigDecimal result = income.subtract(expense);
-        String outcome = result.signum() >= 0 ? "economizou R$ " + result : "gastou R$ " + result.negate() + " a mais do que recebeu";
+        String outcome = result.signum() >= 0 ? "economizou " + Money.format(result) : "gastou " + Money.format(result.negate()) + " a mais do que recebeu";
         notifications.notify(userId, NotificationType.MONTHLY_SUMMARY, Severity.INFO,
-                "Resumo de " + month,
-                "Receitas: R$ %s | Despesas: R$ %s. Neste mês você %s.".formatted(income, expense, outcome),
+                "Resumo de " + Periods.format(month),
+                "Receitas: %s | Despesas: %s. Você %s. Veja o mês completo em Relatórios."
+                        .formatted(Money.format(income), Money.format(expense), outcome),
                 "monthly-summary:" + month);
     }
 

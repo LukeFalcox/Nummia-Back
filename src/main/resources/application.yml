@@ -101,6 +101,9 @@ nummia:
       reminder-after: ${ONBOARDING_REMINDER_AFTER:2d}
       # Cadastros mais antigos que isso não recebem o lembrete.
       reminder-max-age: ${ONBOARDING_REMINDER_MAX_AGE:30d}
+    monthly-report:
+      # Resumo do mês anterior, no dia 1º, com link para a tela Relatórios. false = nada é enviado.
+      enabled: ${MONTHLY_REPORT_EMAILS_ENABLED:false}
   password-reset:
     token-ttl: ${PASSWORD_RESET_TTL:30m}
     # Intervalo mínimo entre dois e-mails de redefinição para o mesmo usuário.
