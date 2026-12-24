@@ -17,6 +17,7 @@ import com.devfalco.nummia.common.Periods;
 import com.devfalco.nummia.goal.GoalService;
 import com.devfalco.nummia.goal.GoalStatus;
 import com.devfalco.nummia.goal.dto.GoalResponse;
+import com.devfalco.nummia.household.PersonFilter;
 import com.devfalco.nummia.notification.Severity;
 import com.devfalco.nummia.transaction.CategoryTotal;
 import com.devfalco.nummia.transaction.Transaction;
@@ -57,28 +58,32 @@ public class AnalysisService {
     private final GoalService goals;
 
     public FinancialSummary summary(UUID userId, YearMonth month) {
+        return summary(userId, month, PersonFilter.ALL);
+    }
+
+    public FinancialSummary summary(UUID userId, YearMonth month, PersonFilter who) {
         YearMonth m = Periods.orCurrent(month);
         LocalDate from = Periods.start(m);
         LocalDate to = Periods.end(m);
-        BigDecimal income = Money.of(transactions.sumByType(userId, TransactionType.INCOME, from, to));
-        BigDecimal expense = Money.of(transactions.sumByType(userId, TransactionType.EXPENSE, from, to));
+        BigDecimal income = Money.of(transactions.sumByType(userId, TransactionType.INCOME, from, to, who));
+        BigDecimal expense = Money.of(transactions.sumByType(userId, TransactionType.EXPENSE, from, to, who));
         BigDecimal result = income.subtract(expense);
         LocalDate balanceDate = m.equals(YearMonth.now()) ? LocalDate.now() : to;
-        return new FinancialSummary(m, accounts.totalBalance(userId, balanceDate), income, expense, result,
+        return new FinancialSummary(m, accounts.totalBalance(userId, balanceDate, who), income, expense, result,
                 income.signum() > 0 ? Money.percentage(result, income) : Money.zero(),
-                shares(transactions.totalsByCategory(userId, TransactionType.EXPENSE, from, to), expense),
-                shares(transactions.totalsByCategory(userId, TransactionType.INCOME, from, to), income));
+                shares(transactions.totalsByCategory(userId, TransactionType.EXPENSE, from, to, who), expense),
+                shares(transactions.totalsByCategory(userId, TransactionType.INCOME, from, to, who), income));
     }
 
     /** Receitas e despesas dos últimos {@code months} meses (inclusive o mês informado). */
-    public List<MonthlyTotal> evolution(UUID userId, YearMonth until, int months) {
+    public List<MonthlyTotal> evolution(UUID userId, YearMonth until, int months, PersonFilter who) {
         YearMonth end = Periods.orCurrent(until);
         YearMonth start = end.minusMonths(Math.max(1, months) - 1L);
         Map<YearMonth, BigDecimal[]> totals = new LinkedHashMap<>();
         for (YearMonth m = start; !m.isAfter(end); m = m.plusMonths(1)) {
             totals.put(m, new BigDecimal[]{BigDecimal.ZERO, BigDecimal.ZERO});
         }
-        for (Object[] row : transactions.monthlyTotals(userId, Periods.start(start), Periods.end(end))) {
+        for (Object[] row : transactions.monthlyTotals(userId, Periods.start(start), Periods.end(end), who)) {
             YearMonth m = YearMonth.of(((Number) row[0]).intValue(), ((Number) row[1]).intValue());
             BigDecimal[] values = totals.get(m);
             if (values != null) {
@@ -93,10 +98,15 @@ public class AnalysisService {
 
     /** Compara as despesas por categoria do mês informado com o mês anterior. */
     public PeriodComparison compare(UUID userId, YearMonth month) {
+        return compare(userId, month, PersonFilter.ALL);
+    }
+
+    /** Como {@link #compare(UUID, YearMonth)}, só com o que é da pessoa filtrada. */
+    public PeriodComparison compare(UUID userId, YearMonth month, PersonFilter who) {
         YearMonth current = Periods.orCurrent(month);
         YearMonth previous = current.minusMonths(1);
-        Map<UUID, CategoryTotal> cur = byCategory(userId, current);
-        Map<UUID, CategoryTotal> prev = byCategory(userId, previous);
+        Map<UUID, CategoryTotal> cur = byCategory(userId, current, who);
+        Map<UUID, CategoryTotal> prev = byCategory(userId, previous, who);
 
         Map<UUID, CategoryTotal> all = new LinkedHashMap<>(cur);
         prev.forEach(all::putIfAbsent);
@@ -112,11 +122,11 @@ public class AnalysisService {
             return new CategoryComparison(c.categoryId(), c.name(), c.color(), now, before, diff, change, trend);
         }).sorted((a, b) -> b.difference().compareTo(a.difference())).toList();
 
-        BigDecimal curExpense = Money.of(transactions.sumByType(userId, TransactionType.EXPENSE, Periods.start(current), Periods.end(current)));
-        BigDecimal prevExpense = Money.of(transactions.sumByType(userId, TransactionType.EXPENSE, Periods.start(previous), Periods.end(previous)));
+        BigDecimal curExpense = Money.of(transactions.sumByType(userId, TransactionType.EXPENSE, Periods.start(current), Periods.end(current), who));
+        BigDecimal prevExpense = Money.of(transactions.sumByType(userId, TransactionType.EXPENSE, Periods.start(previous), Periods.end(previous), who));
         return new PeriodComparison(current, previous,
-                Money.of(transactions.sumByType(userId, TransactionType.INCOME, Periods.start(current), Periods.end(current))),
-                Money.of(transactions.sumByType(userId, TransactionType.INCOME, Periods.start(previous), Periods.end(previous))),
+                Money.of(transactions.sumByType(userId, TransactionType.INCOME, Periods.start(current), Periods.end(current), who)),
+                Money.of(transactions.sumByType(userId, TransactionType.INCOME, Periods.start(previous), Periods.end(previous), who)),
                 curExpense, prevExpense,
                 prevExpense.signum() == 0 ? null : Money.percentage(curExpense.subtract(prevExpense), prevExpense),
                 categories);
@@ -127,17 +137,24 @@ public class AnalysisService {
      * (e pelo menos 50% acima da média) da categoria nos meses anteriores.
      */
     public List<Anomaly> anomalies(UUID userId, YearMonth month, int lookbackMonths) {
+        return anomalies(userId, month, lookbackMonths, PersonFilter.ALL);
+    }
+
+    /** Como {@link #anomalies(UUID, YearMonth, int)}; com uma pessoa, a média também é só dos gastos dela. */
+    public List<Anomaly> anomalies(UUID userId, YearMonth month, int lookbackMonths, PersonFilter who) {
         YearMonth m = Periods.orCurrent(month);
         YearMonth historyStart = m.minusMonths(Math.max(1, lookbackMonths));
         List<Transaction> history = transactions.findByTypeAndPeriod(userId, TransactionType.EXPENSE,
                 Periods.start(historyStart), Periods.end(m.minusMonths(1)));
         Map<UUID, List<BigDecimal>> byCategory = new HashMap<>();
         for (Transaction t : history) {
+            if (!who.matches(t.getPersonId())) continue;
             byCategory.computeIfAbsent(t.getCategory().getId(), k -> new ArrayList<>()).add(t.getAmount());
         }
 
         List<Anomaly> result = new ArrayList<>();
         for (Transaction t : transactions.findByTypeAndPeriod(userId, TransactionType.EXPENSE, Periods.start(m), Periods.end(m))) {
+            if (!who.matches(t.getPersonId())) continue;
             List<BigDecimal> values = byCategory.get(t.getCategory().getId());
             if (values == null || values.size() < 3) {
                 continue;
@@ -242,8 +259,8 @@ public class AnalysisService {
         return result;
     }
 
-    private Map<UUID, CategoryTotal> byCategory(UUID userId, YearMonth m) {
-        return transactions.totalsByCategory(userId, TransactionType.EXPENSE, Periods.start(m), Periods.end(m)).stream()
+    private Map<UUID, CategoryTotal> byCategory(UUID userId, YearMonth m, PersonFilter who) {
+        return transactions.totalsByCategory(userId, TransactionType.EXPENSE, Periods.start(m), Periods.end(m), who).stream()
                 .collect(Collectors.toMap(CategoryTotal::categoryId, Function.identity(), (a, b) -> a, LinkedHashMap::new));
     }
 

@@ -8,6 +8,9 @@ import com.devfalco.nummia.common.Money;
 import com.devfalco.nummia.common.exception.ConflictException;
 import com.devfalco.nummia.common.exception.NotFoundException;
 import com.devfalco.nummia.billing.PlanService;
+import com.devfalco.nummia.household.HouseholdPeople;
+import com.devfalco.nummia.household.PersonFilter;
+import com.devfalco.nummia.security.CurrentUser;
 import com.devfalco.nummia.transaction.TransactionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -29,14 +32,22 @@ public class AccountService {
     private final AccountRepository repository;
     private final TransactionRepository transactions;
     private final PlanService plans;
+    private final HouseholdPeople people;
+    private final CurrentUser currentUser;
 
     @Transactional(readOnly = true)
     public List<AccountResponse> list(UUID userId, boolean includeArchived) {
+        return list(userId, includeArchived, PersonFilter.ALL);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AccountResponse> list(UUID userId, boolean includeArchived, PersonFilter who) {
         List<FinancialAccount> accounts = includeArchived
                 ? repository.findByUserIdOrderByNameAsc(userId)
                 : repository.findByUserIdAndArchivedFalseOrderByNameAsc(userId);
         Map<UUID, BigDecimal> movements = movementsByAccount(userId, LocalDate.now());
         return accounts.stream()
+                .filter(a -> who.matches(a.getPersonId()))
                 .map(a -> response(a, balance(a, movements)))
                 .toList();
     }
@@ -47,11 +58,12 @@ public class AccountService {
         return response(a, balance(a, movementsByAccount(userId, LocalDate.now())));
     }
 
-    /** Saldo consolidado das contas ativas na data informada. */
+    /** Saldo consolidado das contas ativas (da pessoa filtrada) na data informada. */
     @Transactional(readOnly = true)
-    public BigDecimal totalBalance(UUID userId, LocalDate until) {
+    public BigDecimal totalBalance(UUID userId, LocalDate until, PersonFilter who) {
         Map<UUID, BigDecimal> movements = movementsByAccount(userId, until);
         return Money.of(repository.findByUserIdAndArchivedFalseOrderByNameAsc(userId).stream()
+                .filter(a -> who.matches(a.getPersonId()))
                 .map(a -> balance(a, movements))
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
     }
@@ -67,6 +79,8 @@ public class AccountService {
         }
         FinancialAccount a = new FinancialAccount();
         a.setUserId(userId);
+        UUID me = currentUser.idOrNull();
+        a.setPersonId(people.resolve(userId, req.person(), null, me != null ? me : userId));
         apply(a, req, name);
         repository.save(a);
         return response(a, Money.of(a.getInitialBalance()));
@@ -83,6 +97,7 @@ public class AccountService {
             plans.checkCanAddAccount(userId); // desarquivar conta como uma conta nova
         }
         apply(a, req, name);
+        a.setPersonId(people.resolve(userId, req.person(), a.getPersonId(), a.getPersonId()));
         return response(a, balance(a, movementsByAccount(userId, LocalDate.now())));
     }
 

@@ -9,6 +9,7 @@ import com.devfalco.nummia.category.CategoryRepository;
 import com.devfalco.nummia.category.CategoryType;
 import com.devfalco.nummia.common.Money;
 import com.devfalco.nummia.common.exception.BusinessException;
+import com.devfalco.nummia.household.HouseholdPeople;
 import com.devfalco.nummia.transaction.Transaction;
 import com.devfalco.nummia.transaction.TransactionRepository;
 import com.devfalco.nummia.transaction.TransactionService;
@@ -49,6 +50,7 @@ public class StatementImportService {
     private final TransactionRepository transactions;
     private final TransactionService transactionService;
     private final PlanService plans;
+    private final HouseholdPeople people;
     private final com.devfalco.nummia.investment.InvestmentService investments;
 
     @Transactional(readOnly = true)
@@ -91,7 +93,7 @@ public class StatementImportService {
 
     @Transactional
     public ImportResult importAll(UUID userId, ImportRequest request) {
-        accounts.get(userId, request.accountId());
+        FinancialAccount account = accounts.get(userId, request.accountId());
         List<ImportRequest.Item> entries = request.items().stream().filter(i -> !i.onlyInvestment()).toList();
         // Só atualizar investimentos (aplicações já importadas) não gasta a cota de importações.
         if (!entries.isEmpty()) {
@@ -113,13 +115,15 @@ public class StatementImportService {
                         boolean in = i.type() == TransactionType.INCOME;
                         return new TransactionRequest(TransactionType.TRANSFER, i.amount(), i.description(), i.date(),
                                 in ? i.transferAccountId() : request.accountId(),
-                                in ? request.accountId() : i.transferAccountId(), null, null, false, null);
+                                in ? request.accountId() : i.transferAccountId(), null, null, false, null, null);
                     }
                     return new TransactionRequest(i.type(), i.amount(), i.description(), i.date(),
-                            request.accountId(), null, i.categoryId(), null, false, null);
+                            request.accountId(), null, i.categoryId(), null, false, null, null);
                 })
                 .toList();
-        int created = requests.isEmpty() ? 0 : transactionService.createAll(userId, requests);
+        String person = request.person() != null || account.getPersonId() == null ? request.person()
+                : people.asRequest(userId, account.getPersonId());
+        int created = requests.isEmpty() ? 0 : transactionService.createAll(userId, person, requests);
         return new ImportResult(created, request.items().size() - entries.size());
     }
 

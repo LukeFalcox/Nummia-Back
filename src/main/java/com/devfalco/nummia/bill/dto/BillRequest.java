@@ -20,6 +20,8 @@ public record BillRequest(
         UUID accountId,
         @NotNull UUID categoryId,
         @Size(max = 500) String notes,
-        Boolean monthly
+        Boolean monthly,
+        /** De quem é: id da pessoa ou SHARED (da casa). Ausente: quem lança; ao editar, não muda. */
+        String person
 ) {
 }

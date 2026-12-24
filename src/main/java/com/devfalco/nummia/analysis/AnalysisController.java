@@ -6,6 +6,7 @@ import com.devfalco.nummia.analysis.dto.FinancialSummary;
 import com.devfalco.nummia.analysis.dto.MonthlyTotal;
 import com.devfalco.nummia.analysis.dto.PeriodComparison;
 import com.devfalco.nummia.analysis.dto.Recommendation;
+import com.devfalco.nummia.household.PersonFilter;
 import com.devfalco.nummia.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,28 +31,32 @@ public class AnalysisController {
 
     @Operation(summary = "Resumo financeiro do mês (receitas, despesas, poupança e distribuição por categoria)")
     @GetMapping("/summary")
-    public FinancialSummary summary(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return service.summary(currentUser.dataOwnerId(), month);
+    public FinancialSummary summary(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+                                    @RequestParam(defaultValue = "ALL") PersonFilter person) {
+        return service.summary(currentUser.dataOwnerId(), month, person);
     }
 
     @Operation(summary = "Evolução mensal de receitas e despesas")
     @GetMapping("/evolution")
     public List<MonthlyTotal> evolution(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth until,
-                                        @RequestParam(defaultValue = "6") int months) {
-        return service.evolution(currentUser.dataOwnerId(), until, Math.clamp(months, 1, 24));
+                                        @RequestParam(defaultValue = "6") int months,
+                                        @RequestParam(defaultValue = "ALL") PersonFilter person) {
+        return service.evolution(currentUser.dataOwnerId(), until, Math.clamp(months, 1, 24), person);
     }
 
     @Operation(summary = "Compara gastos por categoria com o mês anterior")
     @GetMapping("/comparison")
-    public PeriodComparison comparison(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month) {
-        return service.compare(currentUser.dataOwnerId(), month);
+    public PeriodComparison comparison(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
+                                       @RequestParam(defaultValue = "ALL") PersonFilter person) {
+        return service.compare(currentUser.dataOwnerId(), month, person);
     }
 
     @Operation(summary = "Movimentações fora do padrão no mês")
     @GetMapping("/anomalies")
     public List<Anomaly> anomalies(@RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
-                                   @RequestParam(defaultValue = "3") int lookbackMonths) {
-        return service.anomalies(currentUser.dataOwnerId(), month, Math.clamp(lookbackMonths, 1, 12));
+                                   @RequestParam(defaultValue = "3") int lookbackMonths,
+                                   @RequestParam(defaultValue = "ALL") PersonFilter person) {
+        return service.anomalies(currentUser.dataOwnerId(), month, Math.clamp(lookbackMonths, 1, 12), person);
     }
 
     @Operation(summary = "Recomendações e oportunidades de economia")

@@ -17,7 +17,9 @@ import java.util.UUID;
 /** Lançamentos revisados pelo usuário, para gravar de uma vez na conta. */
 public record ImportRequest(
         @NotNull UUID accountId,
-        @NotEmpty @Size(max = StatementParser.MAX_ROWS) List<@Valid Item> items
+        @NotEmpty @Size(max = StatementParser.MAX_ROWS) List<@Valid Item> items,
+        /** De quem são os lançamentos: id ou SHARED. Ausente: de quem é a conta; se for da casa, quem importa. */
+        String person
 ) {
     public record Item(
             @NotNull LocalDate date,

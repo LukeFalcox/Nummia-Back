@@ -69,4 +69,8 @@ public class Bill extends BaseEntity {
     /** Movimentação criada no pagamento. */
     @Column(name = "transaction_id")
     private UUID transactionId;
+
+    /** De quem é, na conta família (null = da casa). */
+    @Column(name = "person_id")
+    private UUID personId;
 }

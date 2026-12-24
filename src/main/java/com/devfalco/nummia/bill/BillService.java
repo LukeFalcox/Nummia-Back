@@ -13,6 +13,9 @@ import com.devfalco.nummia.category.CategoryType;
 import com.devfalco.nummia.common.Money;
 import com.devfalco.nummia.common.exception.BusinessException;
 import com.devfalco.nummia.common.exception.NotFoundException;
+import com.devfalco.nummia.household.HouseholdPeople;
+import com.devfalco.nummia.household.PersonFilter;
+import com.devfalco.nummia.security.CurrentUser;
 import com.devfalco.nummia.transaction.Recurrence;
 import com.devfalco.nummia.transaction.TransactionRepository;
 import com.devfalco.nummia.transaction.TransactionService;
@@ -38,15 +41,18 @@ public class BillService {
     private final TransactionService transactionService;
     private final TransactionRepository transactions;
     private final AuditService audit;
+    private final HouseholdPeople people;
+    private final CurrentUser currentUser;
 
     /** Contas do período; com {@code includeOverdue}, também as pendentes vencidas antes dele. */
     @Transactional(readOnly = true)
-    public BillListResponse list(UUID userId, LocalDate from, LocalDate to, boolean includeOverdue) {
+    public BillListResponse list(UUID userId, LocalDate from, LocalDate to, boolean includeOverdue, PersonFilter who) {
         if (from.isAfter(to)) {
             throw new BusinessException("A data inicial deve ser anterior à data final.");
         }
         LocalDate today = LocalDate.now();
         List<BillResponse> list = repository.findForPeriod(userId, from, to, includeOverdue).stream()
+                .filter(b -> who.matches(b.getPersonId()))
                 .map(b -> BillResponse.from(b, today)).toList();
         return new BillListResponse(list, summarize(list));
     }
@@ -60,6 +66,8 @@ public class BillService {
     public BillResponse create(UUID userId, BillRequest req) {
         Bill b = new Bill();
         b.setUserId(userId);
+        UUID me = currentUser.idOrNull();
+        b.setPersonId(people.resolve(userId, req.person(), null, me != null ? me : userId));
         apply(userId, b, req);
         repository.save(b);
         audit.log(userId, "BILL_CREATED", "Bill", b.getId(), b.getType() + " " + b.getAmount());
@@ -73,6 +81,7 @@ public class BillService {
             throw new BusinessException("Desfaça o pagamento antes de editar esta conta.");
         }
         apply(userId, b, req);
+        b.setPersonId(people.resolve(userId, req.person(), b.getPersonId(), b.getPersonId()));
         return BillResponse.from(b, LocalDate.now());
     }
 
@@ -96,7 +105,8 @@ public class BillService {
         LocalDate date = req.date() != null ? req.date() : LocalDate.now();
         BigDecimal amount = req.amount() != null ? req.amount() : b.getAmount();
         var created = transactionService.create(userId, new TransactionRequest(b.getType(), amount, b.getDescription(),
-                date, req.accountId(), null, b.getCategory().getId(), b.getNotes(), false, null));
+                date, req.accountId(), null, b.getCategory().getId(), b.getNotes(), false, null,
+                people.asRequest(userId, b.getPersonId())));
         b.setPaidAt(date);
         b.setTransactionId(created.id());
         b.setAccount(accounts.get(userId, req.accountId()));
@@ -131,6 +141,7 @@ public class BillService {
         }
         Bill next = new Bill();
         next.setUserId(paid.getUserId());
+        next.setPersonId(paid.getPersonId());
         next.setType(paid.getType());
         next.setDescription(paid.getDescription());
         next.setAmount(paid.getAmount());

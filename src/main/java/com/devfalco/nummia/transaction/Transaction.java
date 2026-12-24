@@ -89,4 +89,8 @@ public class Transaction extends BaseEntity {
     /** Quem lançou (na conta família, pode ser outra pessoa que não o dono dos dados). */
     @Column(name = "created_by")
     private UUID createdBy;
+
+    /** De quem é, na conta família (null = da casa). */
+    @Column(name = "person_id")
+    private UUID personId;
 }

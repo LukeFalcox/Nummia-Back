@@ -27,6 +27,8 @@ public record TransactionResponse(
         Integer installmentTotal,
         /** Quem lançou (null em lançamentos automáticos e antigos). */
         UUID createdBy,
+        /** De quem é (null = da casa). */
+        UUID personId,
         Instant createdAt
 ) {
     public record Ref(UUID id, String name) {
@@ -44,7 +46,7 @@ public record TransactionResponse(
                 dest == null ? null : new Ref(dest.getId(), dest.getName()),
                 cat == null ? null : new CategoryRef(cat.getId(), cat.getName(), cat.getColor(), cat.getIcon()),
                 t.getNotes(), t.isRecurring(), t.getNextOccurrence(),
-                t.getInstallmentGroup(), t.getInstallmentNumber(), t.getInstallmentTotal(), t.getCreatedBy(),
+                t.getInstallmentGroup(), t.getInstallmentNumber(), t.getInstallmentTotal(), t.getCreatedBy(), t.getPersonId(),
                 t.getCreatedAt());
     }
 }

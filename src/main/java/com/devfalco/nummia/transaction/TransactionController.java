@@ -1,6 +1,7 @@
 package com.devfalco.nummia.transaction;
 
 import com.devfalco.nummia.common.web.PageResponse;
+import com.devfalco.nummia.household.PersonFilter;
 import com.devfalco.nummia.security.CurrentUser;
 import com.devfalco.nummia.transaction.dto.TransactionFilter;
 import com.devfalco.nummia.transaction.dto.TransactionRequest;
@@ -49,9 +50,11 @@ public class TransactionController {
             @RequestParam(required = false) BigDecimal maxAmount,
             @RequestParam(required = false) Boolean recurring,
             @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "ALL") PersonFilter person,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        var filter = new TransactionFilter(from, to, type, accountId, categoryId, minAmount, maxAmount, recurring, search);
+        var filter = new TransactionFilter(from, to, type, accountId, categoryId, minAmount, maxAmount, recurring,
+                search, person);
         var pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100),
                 Sort.by(Sort.Order.desc("date"), Sort.Order.desc("createdAt")));
         return service.search(currentUser.dataOwnerId(), filter, pageable);
@@ -65,8 +68,9 @@ public class TransactionController {
             @RequestParam(required = false) TransactionType type,
             @RequestParam(required = false) UUID accountId,
             @RequestParam(required = false) UUID categoryId,
-            @RequestParam(required = false) String search) {
-        var filter = new TransactionFilter(from, to, type, accountId, categoryId, null, null, null, search);
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "ALL") PersonFilter person) {
+        var filter = new TransactionFilter(from, to, type, accountId, categoryId, null, null, null, search, person);
         byte[] csv = service.exportCsv(currentUser.dataOwnerId(), filter);
         String name = "nummia-movimentacoes-" + LocalDate.now() + ".csv";
         return org.springframework.http.ResponseEntity.ok()

@@ -1,5 +1,6 @@
 package com.devfalco.nummia.transaction;
 
+import com.devfalco.nummia.household.PersonFilter;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -42,16 +43,28 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
 
     @Query("""
             select coalesce(sum(t.amount), 0) from Transaction t
-            where t.userId = :userId and t.type = :type and t.date between :from and :to""")
-    BigDecimal sumByType(UUID userId, TransactionType type, LocalDate from, LocalDate to);
+            where t.userId = :userId and t.type = :type and t.date between :from and :to
+              and (:#{#who.all()} = true or (:#{#who.shared()} = true and t.personId is null)
+                   or t.personId = :#{#who.id()})""")
+    BigDecimal sumByType(UUID userId, TransactionType type, LocalDate from, LocalDate to, PersonFilter who);
+
+    default BigDecimal sumByType(UUID userId, TransactionType type, LocalDate from, LocalDate to) {
+        return sumByType(userId, type, from, to, PersonFilter.ALL);
+    }
 
     @Query("""
             select new com.devfalco.nummia.transaction.CategoryTotal(c.id, c.name, c.color, c.icon, sum(t.amount))
             from Transaction t join t.category c
             where t.userId = :userId and t.type = :type and t.date between :from and :to
+              and (:#{#who.all()} = true or (:#{#who.shared()} = true and t.personId is null)
+                   or t.personId = :#{#who.id()})
             group by c.id, c.name, c.color, c.icon
             order by sum(t.amount) desc""")
-    List<CategoryTotal> totalsByCategory(UUID userId, TransactionType type, LocalDate from, LocalDate to);
+    List<CategoryTotal> totalsByCategory(UUID userId, TransactionType type, LocalDate from, LocalDate to, PersonFilter who);
+
+    default List<CategoryTotal> totalsByCategory(UUID userId, TransactionType type, LocalDate from, LocalDate to) {
+        return totalsByCategory(userId, type, from, to, PersonFilter.ALL);
+    }
 
     @Query("""
             select coalesce(sum(t.amount), 0) from Transaction t
@@ -66,8 +79,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
             from Transaction t
             where t.userId = :userId and t.type <> com.devfalco.nummia.transaction.TransactionType.TRANSFER
               and t.date between :from and :to
+              and (:#{#who.all()} = true or (:#{#who.shared()} = true and t.personId is null)
+                   or t.personId = :#{#who.id()})
             group by year(t.date), month(t.date), t.type""")
-    List<Object[]> monthlyTotals(UUID userId, LocalDate from, LocalDate to);
+    List<Object[]> monthlyTotals(UUID userId, LocalDate from, LocalDate to, PersonFilter who);
 
     @EntityGraph(attributePaths = {"account", "category"})
     @Query("""
@@ -80,8 +95,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
     /** Mais recentes até a data (parcelas futuras ficam de fora). */
     @Query("""
             select t from Transaction t where t.userId = :userId and t.date <= :until
+              and (:#{#who.all()} = true or (:#{#who.shared()} = true and t.personId is null)
+                   or t.personId = :#{#who.id()})
             order by t.date desc, t.createdAt desc""")
-    List<Transaction> findRecent(UUID userId, LocalDate until, Pageable pageable);
+    List<Transaction> findRecent(UUID userId, LocalDate until, PersonFilter who, Pageable pageable);
 
     List<Transaction> findByUserIdAndInstallmentGroup(UUID userId, UUID installmentGroup);
 

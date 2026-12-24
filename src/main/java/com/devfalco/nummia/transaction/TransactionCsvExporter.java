@@ -5,6 +5,8 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /**
  * Gera o CSV das movimentações no formato que o Excel e o Google Planilhas em português abrem
@@ -15,12 +17,14 @@ final class TransactionCsvExporter {
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private static final String HEADER =
             "Data;Descrição;Tipo;Categoria;Conta;Conta de destino;Valor;Recorrente;Observações";
+    /** Só na conta família, com mais de uma pessoa. */
+    private static final String PERSON_HEADER = ";De quem";
 
     private TransactionCsvExporter() {
     }
 
-    static byte[] export(List<Transaction> transactions) {
-        StringBuilder sb = new StringBuilder(HEADER).append("\r\n");
+    static byte[] export(List<Transaction> transactions, Map<UUID, String> people) {
+        StringBuilder sb = new StringBuilder(HEADER).append(people.isEmpty() ? "" : PERSON_HEADER).append("\r\n");
         for (Transaction t : transactions) {
             BigDecimal value = t.getType() == TransactionType.EXPENSE ? t.getAmount().negate() : t.getAmount();
             sb.append(t.getDate().format(DATE)).append(';')
@@ -31,8 +35,11 @@ final class TransactionCsvExporter {
                     .append(text(t.getDestinationAccount() != null ? t.getDestinationAccount().getName() : "")).append(';')
                     .append(value.setScale(2, java.math.RoundingMode.HALF_UP).toPlainString().replace('.', ',')).append(';')
                     .append(t.isRecurring() ? "Sim" : "Não").append(';')
-                    .append(text(t.getNotes()))
-                    .append("\r\n");
+                    .append(text(t.getNotes()));
+            if (!people.isEmpty()) {
+                sb.append(';').append(text(t.getPersonId() == null ? "Da casa" : people.get(t.getPersonId())));
+            }
+            sb.append("\r\n");
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.writeBytes(new byte[]{(byte) 0xEF, (byte) 0xBB, (byte) 0xBF}); // BOM: acentos corretos no Excel

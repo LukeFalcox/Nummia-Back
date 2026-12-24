@@ -34,6 +34,8 @@ final class TransactionSpecifications {
                 String like = "%" + f.search().trim().toLowerCase(Locale.ROOT) + "%";
                 p.add(cb.like(cb.lower(root.get("description")), like));
             }
+            if (f.person().shared()) p.add(cb.isNull(root.get("personId")));
+            else if (!f.person().all()) p.add(cb.equal(root.get("personId"), f.person().id()));
             return cb.and(p.toArray(Predicate[]::new));
         };
     }

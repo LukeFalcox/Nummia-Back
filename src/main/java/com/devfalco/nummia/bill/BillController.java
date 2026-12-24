@@ -4,6 +4,7 @@ import com.devfalco.nummia.bill.dto.BillListResponse;
 import com.devfalco.nummia.bill.dto.BillRequest;
 import com.devfalco.nummia.bill.dto.BillResponse;
 import com.devfalco.nummia.bill.dto.PayBillRequest;
+import com.devfalco.nummia.household.PersonFilter;
 import com.devfalco.nummia.security.CurrentUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -41,10 +42,11 @@ public class BillController {
             @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
-            @RequestParam(defaultValue = "true") boolean includeOverdue) {
+            @RequestParam(defaultValue = "true") boolean includeOverdue,
+            @RequestParam(defaultValue = "ALL") PersonFilter person) {
         YearMonth m = month != null ? month : YearMonth.now();
         return service.list(currentUser.dataOwnerId(), from != null ? from : m.atDay(1), to != null ? to : m.atEndOfMonth(),
-                includeOverdue);
+                includeOverdue, person);
     }
 
     @GetMapping("/{id}")

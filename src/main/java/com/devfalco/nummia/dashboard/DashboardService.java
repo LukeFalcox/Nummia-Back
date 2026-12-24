@@ -7,6 +7,7 @@ import com.devfalco.nummia.common.Periods;
 import com.devfalco.nummia.dashboard.dto.DashboardResponse;
 import com.devfalco.nummia.goal.GoalService;
 import com.devfalco.nummia.goal.GoalStatus;
+import com.devfalco.nummia.household.PersonFilter;
 import com.devfalco.nummia.notification.NotificationService;
 import com.devfalco.nummia.transaction.TransactionService;
 import lombok.RequiredArgsConstructor;
@@ -27,16 +28,17 @@ public class DashboardService {
     private final TransactionService transactions;
     private final NotificationService notifications;
 
+    /** Resumo, contas e movimentações são da pessoa filtrada; orçamentos e metas são sempre da casa toda. */
     @Transactional(readOnly = true)
-    public DashboardResponse build(UUID userId, YearMonth month) {
+    public DashboardResponse build(UUID userId, YearMonth month, PersonFilter who) {
         YearMonth m = Periods.orCurrent(month);
         return new DashboardResponse(
-                analysis.summary(userId, m),
-                analysis.evolution(userId, m, 6),
-                accounts.list(userId, false),
+                analysis.summary(userId, m, who),
+                analysis.evolution(userId, m, 6, who),
+                accounts.list(userId, false, who),
                 budgets.list(userId, m),
                 goals.list(userId, GoalStatus.ACTIVE),
-                transactions.recent(userId, 5),
+                transactions.recent(userId, 5, who),
                 notifications.unreadCount(userId));
     }
 }
