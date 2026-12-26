@@ -81,6 +81,7 @@ public record NummiaProperties(
      * @param freeMaxImports            importações de extrato por mês no plano Grátis
      * @param freeMaxHouseholdPeople    pessoas na conta família do plano Grátis, contando o dono (0 ou 1 = só Premium)
      * @param freeMaxOpenFinanceConnections conexões do Open Finance no plano Grátis (0 = só Premium)
+     * @param premiumTrialDays          dias de Premium grátis no cadastro, sem cartão (0 = sem teste)
      */
     public record Billing(@Valid @NotNull Asaas asaas,
                           @NotNull java.math.BigDecimal monthlyPrice,
@@ -90,7 +91,8 @@ public record NummiaProperties(
                           @Min(0) int freeMaxAssistantQuestions,
                           @Min(0) int freeMaxImports,
                           @Min(0) int freeMaxHouseholdPeople,
-                          @Min(0) int freeMaxOpenFinanceConnections) {
+                          @Min(0) int freeMaxOpenFinanceConnections,
+                          @Min(0) int premiumTrialDays) {
     }
 
     /**

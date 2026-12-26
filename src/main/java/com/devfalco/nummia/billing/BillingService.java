@@ -54,7 +54,9 @@ public class BillingService {
                 .map(s -> new PlanOverviewResponse.SubscriptionInfo(s.getStatus(), s.getBillingCycle(),
                         s.getCurrentPeriodEnd(), s.getPendingInvoiceUrl()))
                 .orElse(null);
-        return new PlanOverviewResponse(plans.plan(userId), info, plans.usage(userId),
+        PremiumSource source = plans.premiumSource(userId).orElse(null);
+        LocalDate trialEndsOn = plans.trialEndsOn(userId).orElse(null);
+        return new PlanOverviewResponse(source == null ? Plan.FREE : Plan.PREMIUM, source, trialEndsOn, info, plans.usage(userId),
                 new PlanOverviewResponse.Prices(billing.monthlyPrice(), billing.yearlyPrice()),
                 new PlanOverviewResponse.FreeLimits(billing.freeMaxAccounts(), billing.freeMaxGoals(),
                         billing.freeMaxAssistantQuestions(), billing.freeMaxImports()),
@@ -89,8 +91,10 @@ public class BillingService {
             sub.setProviderCustomerId(asaas.createCustomer(user.getName(), user.getEmail(),
                     CpfCnpj.digits(cpfCnpj), userId.toString()));
         }
-        // Se ainda há período pago (assinatura cancelada), a nova cobrança vence quando ele acabar.
-        LocalDate firstDue = sub.isPremium(today) ? sub.getCurrentPeriodEnd() : today;
+        // Se ainda há período pago (assinatura cancelada) ou teste grátis, a cobrança vence quando
+        // ele acabar: quem assina antes não perde os dias que faltam.
+        LocalDate firstDue = sub.isPremium(today) ? sub.getCurrentPeriodEnd()
+                : plans.trialEndsOn(userId).filter(end -> end.isAfter(today)).orElse(today);
         BigDecimal price = cycle == BillingCycle.MONTHLY
                 ? properties.billing().monthlyPrice() : properties.billing().yearlyPrice();
         String description = cycle == BillingCycle.MONTHLY ? "Nummia Premium - mensal" : "Nummia Premium - anual";
