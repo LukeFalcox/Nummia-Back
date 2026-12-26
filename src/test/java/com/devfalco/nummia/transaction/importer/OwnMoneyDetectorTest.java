@@ -18,7 +18,7 @@ class OwnMoneyDetectorTest {
 
     @Test
     void transfersWithTheWholeNameAreOwnMoney() {
-        assertThat(ana.detect("Transferência enviada pelo Pix - ANA MARIA DE SOUZA - XP INVESTIMENTOS CCTVM S.A.", true))
+        assertThat(ana.detect("Transferência enviada pelo Pix - ANA MARIA DE SOUZA - •••.123.456-•• - Banco X", true))
                 .isEqualTo(Reason.OWN_TRANSFER);
         assertThat(ana.detect("Transferência Recebida - Ana Maria de Souza - Banco X", false))
                 .isEqualTo(Reason.OWN_TRANSFER);
@@ -26,17 +26,25 @@ class OwnMoneyDetectorTest {
 
     @Test
     void otherPeopleAndPurchasesStayAsTheyAre() {
-        assertThat(ana.detect("Transferência enviada pelo Pix - Ana Lima - XP INVESTIMENTOS CCTVM", true)).isNull();
+        assertThat(ana.detect("Transferência enviada pelo Pix - Ana Lima - Banco X", true)).isNull();
         assertThat(ana.detect("Transferência enviada pelo Pix - Mariana Souza - Banco X", true)).isNull();
         assertThat(ana.detect("Compra no débito - Ana de Souza Doces", true)).isNull();
         assertThat(ana.detect("Pix enviado - Mercado Central", true)).isNull();
     }
 
     @Test
-    void aSingleNameNeedsABroker() {
-        var souza = new OwnMoneyDetector("Souza");
-        assertThat(souza.detect("Pix enviado - Ana de Souza - XP INVESTIMENTOS CCTVM", true)).isEqualTo(Reason.OWN_TRANSFER);
-        assertThat(souza.detect("Pix enviado - Ana de Souza - Banco X", true)).isNull();
-        assertThat(new OwnMoneyDetector(null).detect("Pix enviado - XP INVESTIMENTOS", true)).isNull();
+    void transfersToABrokerDoNotDependOnTheRegisteredName() {
+        String broker = "Transferência enviada - Ana Souza - •••.123.456-•• - XP Investimentos Corretora de Câmbio "
+                + "Títulos e Valores Mobiliários S.A. (0102)";
+        assertThat(new OwnMoneyDetector("admin").detect(broker, true)).isEqualTo(Reason.OWN_TRANSFER);
+        assertThat(new OwnMoneyDetector(null).detect(broker, true)).isEqualTo(Reason.OWN_TRANSFER);
+        assertThat(new OwnMoneyDetector("Souza").detect("Pix enviado - Ana de Souza - Banco X", true)).isNull();
+    }
+
+    @Test
+    void moneyFromTheOwnCompanyIsStillIncome() {
+        assertThat(ana.detect("Transferência Recebida - 12.345.678 ANA DE SOUZA - 12.345.678/0001-90 - Banco X", false))
+                .isNull();
+        assertThat(ana.detect("Pix enviado - Corretora de Seguros X - 12.345.678/0001-90 - Banco X", true)).isNull();
     }
 }
