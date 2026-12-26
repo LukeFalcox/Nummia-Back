@@ -46,9 +46,10 @@ public class AccountService {
                 ? repository.findByUserIdOrderByNameAsc(userId)
                 : repository.findByUserIdAndArchivedFalseOrderByNameAsc(userId);
         Map<UUID, BigDecimal> movements = movementsByAccount(userId, LocalDate.now());
-        return accounts.stream()
-                .filter(a -> who.matches(a.getPersonId()))
-                .map(a -> response(a, balance(a, movements)))
+        List<FinancialAccount> visible = accounts.stream().filter(a -> who.matches(a.getPersonId())).toList();
+        CardTotals cards = cardTotals(userId, visible, LocalDate.now());
+        return visible.stream()
+                .map(a -> response(a, balance(a, movements), cards))
                 .toList();
     }
 
@@ -115,18 +116,24 @@ public class AccountService {
     }
 
     private AccountResponse response(FinancialAccount a, BigDecimal balance) {
-        CardSummary card = a.getType() == AccountType.CREDIT_CARD ? cardSummary(a, balance, LocalDate.now()) : null;
+        return response(a, balance,
+                (id, from, to) -> transactions.invoiceTotal(a.getUserId(), id, from, to));
+    }
+
+    private AccountResponse response(FinancialAccount a, BigDecimal balance, CardTotals totals) {
+        CardSummary card = a.getType() == AccountType.CREDIT_CARD
+                ? cardSummary(a, balance, LocalDate.now(), totals) : null;
         return AccountResponse.from(a, balance, card);
     }
 
     /** Separa a dívida do cartão em fatura fechada e aberta e calcula o limite livre. */
-    public CardSummary cardSummary(FinancialAccount a, BigDecimal balance, LocalDate today) {
+    private static CardSummary cardSummary(FinancialAccount a, BigDecimal balance, LocalDate today, CardTotals totals) {
         InvoicePeriod open = InvoicePeriod.containing(today, a.getClosingDay(), a.getDueDay());
         InvoicePeriod closed = InvoicePeriod.of(open.month().minusMonths(1), a.getClosingDay(), a.getDueDay());
         BigDecimal debt = balance.negate();
-        BigDecimal openTotal = transactions.invoiceTotal(a.getUserId(), a.getId(), open.start(), open.end());
-        BigDecimal openUntilToday = transactions.invoiceTotal(a.getUserId(), a.getId(), open.start(), today);
-        BigDecimal future = transactions.invoiceTotal(a.getUserId(), a.getId(), today.plusDays(1), FAR_FUTURE);
+        BigDecimal openTotal = totals.between(a.getId(), open.start(), open.end());
+        BigDecimal openUntilToday = totals.between(a.getId(), open.start(), today);
+        BigDecimal future = totals.between(a.getId(), today.plusDays(1), FAR_FUTURE);
 
         // O que sobra da dívida fora do período aberto: positivo = falta pagar; negativo = pago adiantado.
         BigDecimal closedDebt = debt.subtract(openUntilToday);
@@ -142,6 +149,27 @@ public class AccountService {
                 : Money.of(a.getCreditLimit().subtract(committed).max(BigDecimal.ZERO));
         return new CardSummary(Money.of(openTotal.max(BigDecimal.ZERO)), open.dueDate(),
                 Money.of(closedDebt.max(BigDecimal.ZERO)), closed.dueDate(), Money.of(committed), available);
+    }
+
+    /** Total das compras de um cartão entre duas datas, inclusive. */
+    @FunctionalInterface
+    private interface CardTotals {
+        BigDecimal between(UUID accountId, LocalDate from, LocalDate to);
+    }
+
+    /** Busca de uma vez o que as faturas de todos os cartões da lista precisam. */
+    private CardTotals cardTotals(UUID userId, List<FinancialAccount> accounts, LocalDate today) {
+        LocalDate from = accounts.stream().filter(a -> a.getType() == AccountType.CREDIT_CARD)
+                .map(a -> InvoicePeriod.containing(today, a.getClosingDay(), a.getDueDay()).start())
+                .min(LocalDate::compareTo).orElse(null);
+        if (from == null) return (id, start, end) -> BigDecimal.ZERO;
+        Map<UUID, Map<LocalDate, BigDecimal>> days = new HashMap<>();
+        for (Object[] row : transactions.cardTotalsByDay(userId, from)) {
+            days.computeIfAbsent((UUID) row[0], k -> new HashMap<>()).put((LocalDate) row[1], (BigDecimal) row[2]);
+        }
+        return (id, start, end) -> days.getOrDefault(id, Map.of()).entrySet().stream()
+                .filter(d -> !d.getKey().isBefore(start) && !d.getKey().isAfter(end))
+                .map(Map.Entry::getValue).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private Map<UUID, BigDecimal> movementsByAccount(UUID userId, LocalDate until) {
