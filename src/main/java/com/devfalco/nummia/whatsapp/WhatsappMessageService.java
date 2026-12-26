@@ -175,7 +175,7 @@ public class WhatsappMessageService {
             if (description.isBlank()) description = entry.income() ? "Receita pelo WhatsApp" : "Gasto pelo WhatsApp";
             created.add(transactionService.createSingle(ownerId, userId, new TransactionRequest(
                     entry.income() ? TransactionType.INCOME : TransactionType.EXPENSE, entry.amount(), description,
-                    entry.date(), account.getId(), null, categoryId, null, false, null, null)));
+                    entry.date(), account.getId(), null, categoryId, null, false, null, null, null)));
         }
         if (created.isEmpty()) return String.join("\n", problems) + "\n\n" + EXAMPLES;
 

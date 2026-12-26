@@ -22,9 +22,11 @@ public record ImportPreviewResponse(String format, List<Item> items, int skipped
      * @param transferAccountId a outra conta da transferência, quando dá para saber
      * @param investmentName    aplicação ou resgate: investimento da aba Investimentos que o
      *                          lançamento atualiza (ex.: "RDB Nubank"); nulo nos demais
+     * @param ownMoney   dinheiro da própria pessoa que só mudou de lugar (aplicação, resgate,
+     *                   transferência para si): não conta como receita nem despesa
      */
     public record Item(LocalDate date, String description, BigDecimal amount, TransactionType type,
                        UUID categoryId, boolean duplicate, boolean transfer, UUID transferAccountId,
-                       String investmentName) {
+                       String investmentName, boolean ownMoney) {
     }
 }

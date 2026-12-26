@@ -32,9 +32,9 @@ class TransactionExportIntegrationTest extends IntegrationTest {
 
         assertThat(Arrays.copyOf(body, 3)).containsExactly(0xEF, 0xBB, 0xBF);
         String csv = new String(body, 3, body.length - 3, StandardCharsets.UTF_8);
-        assertThat(csv).startsWith("Data;Descrição;Tipo;Categoria;Conta;Conta de destino;Valor;Recorrente;Observações\r\n");
-        assertThat(csv).contains("03/11/2026;\"'=HYPERLINK(\"\"x\"\"); jantar\";Despesa;Alimentação;Nubank;;-1234,50;Não;\"linha 1\nlinha 2\"\r\n");
-        assertThat(csv).contains("05/11/2026;Teste INCOME;Receita;Salário;Nubank;;3500,00;Não;\r\n");
+        assertThat(csv).startsWith("Data;Descrição;Tipo;Categoria;Conta;Conta de destino;Valor;Recorrente;Observações;Dinheiro próprio\r\n");
+        assertThat(csv).contains("03/11/2026;\"'=HYPERLINK(\"\"x\"\"); jantar\";Despesa;Alimentação;Nubank;;-1234,50;Não;\"linha 1\nlinha 2\";Não\r\n");
+        assertThat(csv).contains("05/11/2026;Teste INCOME;Receita;Salário;Nubank;;3500,00;Não;;Não\r\n");
         assertThat(csv).doesNotContain("01/10/2026");
     }
 

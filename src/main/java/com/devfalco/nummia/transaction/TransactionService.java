@@ -159,7 +159,7 @@ public class TransactionService {
         for (int i = 1; i <= n; i++) {
             var single = new TransactionRequest(req.type(), i == 1 ? first : part,
                     description + " (" + i + "/" + n + ")", req.date().plusMonths(i - 1), req.accountId(),
-                    null, req.categoryId(), req.notes(), false, null, null);
+                    null, req.categoryId(), req.notes(), false, null, null, req.ownMoney());
             Transaction t = new Transaction();
             t.setUserId(userId);
             t.setCreatedBy(currentUser.idOrNull());
@@ -218,6 +218,11 @@ public class TransactionService {
         // também define a data (precisa comparar com a data anterior)
         applyRecurrence(t, Boolean.TRUE.equals(req.recurring()), req.date());
         t.setAccount(account);
+        if (req.type() == TransactionType.TRANSFER) {
+            t.setOwnMoney(null);
+        } else if (req.ownMoney() != null) {
+            t.setOwnMoney(req.ownMoney());
+        }
 
         if (req.type() == TransactionType.TRANSFER) {
             if (req.destinationAccountId() == null) {

@@ -25,7 +25,7 @@ class LocalAiClientTest {
         var summary = new FinancialSummary(m, new BigDecimal("1500.00"), new BigDecimal("4000.00"),
                 new BigDecimal("1000.00"), new BigDecimal("3000.00"), new BigDecimal("75.00"),
                 List.of(new CategoryShare(UUID.randomUUID(), "Moradia", null, null, new BigDecimal("1000.00"), new BigDecimal("100.00"))),
-                List.of());
+                List.of(), BigDecimal.ZERO, BigDecimal.ZERO);
         var comparison = new PeriodComparison(m, m.minusMonths(1), BigDecimal.ZERO, BigDecimal.ZERO,
                 new BigDecimal("1000.00"), new BigDecimal("800.00"), new BigDecimal("25.00"), List.of());
         return new FinancialContext(LocalDate.of(2026, 11, 26), "BRL", summary, comparison,
