@@ -167,6 +167,7 @@ Headers: `X-Nummia-Event` e, se `AUTOMATION_WEBHOOK_SECRET` estiver definido, `X
 | `GOAL_NEAR` / `GOAL_COMPLETED` | Ao fazer aporte que leva a meta a 90% ou 100% |
 | `RECURRING_EXPENSE` | Diariamente às 09h, para despesas recorrentes que vencem nos próximos 3 dias |
 | `MONTHLY_SUMMARY` | Todo dia 1º às 08h, resumo do mês anterior |
+| `B3_IMPORT_REMINDER` | Dia 5 às 09h, para quem usa a planilha da B3 e não importou nos últimos 20 dias (também por e-mail com `B3_IMPORT_REMINDER_EMAILS_ENABLED=true`) |
 
 Cada evento gera no máximo uma notificação (deduplicação por chave de referência) e respeita a preferência `notificationsEnabled` do usuário.
 

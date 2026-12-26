@@ -12,6 +12,7 @@ import java.util.List;
  * @param monthlyAverage média por mês dos últimos 12 meses (ou do período importado, se for menor)
  * @param last12Months   total dos últimos 12 meses
  * @param months         total de cada um dos últimos 12 meses do calendário, do mais antigo ao mais novo
+ * @param forecast       estimativa dos próximos meses (vazia se não há base ou se a planilha está velha)
  */
 public record InvestmentIncomeResponse(
         LocalDate from,
@@ -19,9 +20,17 @@ public record InvestmentIncomeResponse(
         BigDecimal monthlyAverage,
         BigDecimal last12Months,
         List<MonthIncome> months,
-        List<AssetIncome> assets
+        List<AssetIncome> assets,
+        List<MonthForecast> forecast
 ) {
     public record MonthIncome(String month, BigDecimal amount) {
+    }
+
+    /** @param assets quanto cada ativo deve pagar no mês, do maior para o menor */
+    public record MonthForecast(String month, BigDecimal amount, List<AssetForecast> assets) {
+    }
+
+    public record AssetForecast(String ticker, BigDecimal amount) {
     }
 
     /**

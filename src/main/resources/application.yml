@@ -105,6 +105,9 @@ nummia:
     monthly-report:
       # Resumo do mês anterior, no dia 1º, com link para a tela Relatórios. false = nada é enviado.
       enabled: ${MONTHLY_REPORT_EMAILS_ENABLED:false}
+    b3-import-reminder:
+      # Dia 5, para quem já importou da B3 e não importou nos últimos 20 dias. false = só o aviso no app.
+      enabled: ${B3_IMPORT_REMINDER_EMAILS_ENABLED:false}
   password-reset:
     token-ttl: ${PASSWORD_RESET_TTL:30m}
     # Intervalo mínimo entre dois e-mails de redefinição para o mesmo usuário.

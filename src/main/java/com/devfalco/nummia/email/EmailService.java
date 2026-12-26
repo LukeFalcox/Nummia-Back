@@ -243,6 +243,55 @@ public class EmailService {
         return send(to, subject, text, html);
     }
 
+    /**
+     * Lembrete mensal para importar de novo as planilhas da B3. É síncrono para que o agendador só
+     * marque como enviado o que o servidor de e-mail aceitou.
+     *
+     * @return {@code true} se o servidor de e-mail aceitou a mensagem
+     */
+    public boolean sendB3ImportReminder(String to, String name, String link, String settingsLink) {
+        String firstName = firstName(name);
+        String subject = "Hora de atualizar seus investimentos";
+        String text = """
+                Olá, %s!
+
+                Já dá para ver os proventos do último mês no Nummia. Basta importar de novo as planilhas da B3:
+
+                1. Entre em investidor.b3.com.br e baixe as planilhas de Posição e de Movimentação.
+                2. Envie as duas no Nummia:
+
+                %s
+
+                Pode enviar o mesmo período outra vez: nada é contado em dobro.
+
+                Você recebe este lembrete no máximo uma vez por mês, só quando faz tempo que não importa.
+                Para não receber mais avisos, desligue as notificações em: %s
+                """.formatted(firstName, link, settingsLink);
+        String html = """
+                <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;color:#0f172a">
+                  <h2 style="color:#047857">Hora de atualizar seus investimentos</h2>
+                  <p>Olá, %s!</p>
+                  <p>Já dá para ver os proventos do último mês no Nummia. Basta importar de novo as planilhas da B3:</p>
+                  <ol style="padding-left:20px">
+                    <li style="margin:6px 0">Entre na <a href="https://www.investidor.b3.com.br" style="color:#047857">Área do
+                    Investidor da B3</a> e baixe as planilhas de <strong>Posição</strong> e de <strong>Movimentação</strong>.</li>
+                    <li style="margin:6px 0">Envie as duas no Nummia.</li>
+                  </ol>
+                  <p style="margin:28px 0">
+                    <a href="%s" style="background:#047857;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none">
+                      Importar da B3
+                    </a>
+                  </p>
+                  <p>Pode enviar o mesmo período outra vez: nada é contado em dobro.</p>
+                  <p style="font-size:13px;color:#475569">Você recebe este lembrete no máximo uma vez por mês, só quando faz
+                  tempo que não importa. Para não receber mais avisos, desligue as notificações nas
+                  <a href="%s" style="color:#475569">configurações</a>.</p>
+                </div>
+                """.formatted(HtmlUtils.htmlEscape(firstName), HtmlUtils.htmlEscape(link),
+                HtmlUtils.htmlEscape(settingsLink));
+        return send(to, subject, text, html);
+    }
+
     private static List<String> monthTotals(PeriodComparison report) {
         List<String> lines = new ArrayList<>();
         // Quem só lança gastos não tem receita: sem ela, "faltou dinheiro" seria um engano.

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
 
 import java.time.LocalDate;
+import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
@@ -110,6 +111,13 @@ class B3MovementTest extends IntegrationTest {
                 .andExpect(jsonPath("$.months.length()").value(12))
                 .andExpect(jsonPath("$.months[11].amount").value(10.0))
                 .andExpect(jsonPath(asset("ABCD11", "total")).value(1120.0));
+
+        // Estimativa: R$ 1 por cota todo mês, pela quantidade de hoje.
+        getJson(token, "/api/investments/income")
+                .andExpect(jsonPath("$.forecast.length()").value(6))
+                .andExpect(jsonPath("$.forecast[0].month").value(YearMonth.from(TODAY).plusMonths(1).toString()))
+                .andExpect(jsonPath("$.forecast[0].amount").value(10.0))
+                .andExpect(jsonPath("$.forecast[0].assets[0].ticker").value("ABCD11"));
 
         // A Posição ganha o valor aplicado quando a quantidade bate, em qualquer ordem de envio.
         upload(token, position("ABCD11", 10, 120));

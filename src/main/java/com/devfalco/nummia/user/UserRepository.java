@@ -46,4 +46,25 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             order by u.createdAt
             """)
     List<User> findWithoutMonthlyReport(String sentAction, String month);
+
+    /**
+     * Quem já importou da B3, mas não depois de {@code recent}, aceita notificações e ainda não tem
+     * {@code sentAction} na auditoria para o mês ({@code details}).
+     */
+    @Query("""
+            select u from User u
+            where u.notificationsEnabled = true
+              and lower(u.email) not like '%.test'
+              and (exists (select 1 from Investment i where i.userId = u.id
+                             and i.source = com.devfalco.nummia.investment.InvestmentSource.B3)
+                   or exists (select 1 from InvestmentMovement m where m.userId = u.id))
+              and not exists (select 1 from Investment i where i.userId = u.id
+                                and i.source = com.devfalco.nummia.investment.InvestmentSource.B3
+                                and i.createdAt > :recent)
+              and not exists (select 1 from InvestmentMovement m where m.userId = u.id and m.createdAt > :recent)
+              and not exists (select 1 from AuditLog a
+                              where a.userId = u.id and a.action = :sentAction and a.details = :month)
+            order by u.createdAt
+            """)
+    List<User> findDueForB3Import(String sentAction, String month, Instant recent);
 }

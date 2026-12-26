@@ -91,7 +91,7 @@ public class InvestmentIncomeService {
     @Transactional(readOnly = true)
     public InvestmentIncomeResponse income(UUID userId) {
         List<InvestmentMovement> all = movements.findByUserIdOrderByDateAsc(userId);
-        if (all.isEmpty()) return new InvestmentIncomeResponse(null, null, null, Money.zero(), List.of(), List.of());
+        if (all.isEmpty()) return new InvestmentIncomeResponse(null, null, null, Money.zero(), List.of(), List.of(), List.of());
         LocalDate to = all.getLast().getDate();
         Map<YearMonth, BigDecimal> byMonth = new LinkedHashMap<>();
         for (int i = 11; i >= 0; i--) byMonth.put(YearMonth.from(to).minusMonths(i), Money.zero());
@@ -102,7 +102,22 @@ public class InvestmentIncomeService {
         }
         return new InvestmentIncomeResponse(all.getFirst().getDate(), to, monthlyAverage(all), last12Months(all, to),
                 byMonth.entrySet().stream().map(e -> new MonthIncome(e.getKey().toString(), e.getValue())).toList(),
-                assets(userId, all, to));
+                assets(userId, all, to), IncomeForecast.of(all, currentQuantities(userId, all), YearMonth.now()));
+    }
+
+    /** Quantidade de cada ativo hoje: vale a planilha mais nova, a de Posição ou a de Movimentação. */
+    private Map<String, BigDecimal> currentQuantities(UUID userId, List<InvestmentMovement> all) {
+        List<Investment> listed = listed(userId);
+        Map<String, BigDecimal> position = quantities(listed);
+        LocalDate positionDate = positionDate(listed);
+        Map<String, BigDecimal> out = new HashMap<>(position);
+        PortfolioLedger.replay(all).forEach((ticker, h) -> {
+            // Sem data: só trocou de corretora, a planilha não mostra quantidade nenhuma.
+            if (h.lastChange != null && (positionDate == null || !h.lastChange.isBefore(positionDate))) {
+                out.put(ticker, h.quantity);
+            }
+        });
+        return out;
     }
 
     private List<AssetIncome> assets(UUID userId, List<InvestmentMovement> all, LocalDate to) {
@@ -113,7 +128,7 @@ public class InvestmentIncomeService {
         Map<String, PortfolioLedger.Holding> holdings = PortfolioLedger.replay(all);
         List<Investment> listed = listed(userId);
         Map<String, BigDecimal> position = quantities(listed);
-        LocalDate positionDate = listed.isEmpty() ? null : LocalDate.ofInstant(listed.getFirst().getCreatedAt(), ZoneId.systemDefault());
+        LocalDate positionDate = positionDate(listed);
         List<AssetIncome> out = new ArrayList<>();
         byAsset.forEach((key, rows) -> {
             InvestmentMovement last = rows.getLast();
@@ -162,6 +177,10 @@ public class InvestmentIncomeService {
                 .filter(i -> i.getType() == InvestmentType.EQUITY || i.getType() == InvestmentType.ETF
                         || i.getType() == InvestmentType.MUTUAL_FUND)
                 .toList();
+    }
+
+    private static LocalDate positionDate(List<Investment> listed) {
+        return listed.isEmpty() ? null : LocalDate.ofInstant(listed.getFirst().getCreatedAt(), ZoneId.systemDefault());
     }
 
     private static Map<String, BigDecimal> quantities(List<Investment> listed) {

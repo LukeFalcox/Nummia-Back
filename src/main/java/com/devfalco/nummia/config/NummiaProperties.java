@@ -149,14 +149,20 @@ public record NummiaProperties(
      * @param replyTo    para onde vão as respostas (vazio = para o remetente)
      * @param onboarding boas-vindas e lembrete do primeiro gasto
      * @param monthlyReport resumo do mês anterior, no dia 1º
+     * @param b3ImportReminder lembrete mensal para importar de novo a planilha da B3
      */
     public record Mail(@NotBlank String from, String replyTo, boolean logLinks,
                        @Valid @NotNull Onboarding onboarding,
-                       @Valid @NotNull MonthlyReport monthlyReport) {
+                       @Valid @NotNull MonthlyReport monthlyReport,
+                       @Valid @NotNull B3ImportReminder b3ImportReminder) {
     }
 
     /** Resumo mensal por e-mail; desligado, nada é enviado. */
     public record MonthlyReport(boolean enabled) {
+    }
+
+    /** Lembrete da B3 por e-mail; desligado, fica só o aviso dentro do app. */
+    public record B3ImportReminder(boolean enabled) {
     }
 
     /**
