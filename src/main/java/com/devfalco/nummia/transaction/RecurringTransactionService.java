@@ -76,6 +76,7 @@ public class RecurringTransactionService {
         t.setDestinationAccount(head.getDestinationAccount());
         t.setCategory(head.getCategory());
         t.setType(head.getType());
+        t.setOwnMoney(head.getOwnMoney());
         t.setAmount(head.getAmount());
         t.setDescription(head.getDescription());
         t.setNotes(head.getNotes());

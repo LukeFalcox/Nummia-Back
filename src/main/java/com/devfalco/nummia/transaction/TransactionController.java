@@ -3,6 +3,8 @@ package com.devfalco.nummia.transaction;
 import com.devfalco.nummia.common.web.PageResponse;
 import com.devfalco.nummia.household.PersonFilter;
 import com.devfalco.nummia.security.CurrentUser;
+import com.devfalco.nummia.transaction.dto.OwnMoneyRequest;
+import com.devfalco.nummia.transaction.dto.OwnMoneySuggestion;
 import com.devfalco.nummia.transaction.dto.TransactionFilter;
 import com.devfalco.nummia.transaction.dto.TransactionRequest;
 import com.devfalco.nummia.transaction.dto.TransactionResponse;
@@ -36,6 +38,7 @@ import java.util.UUID;
 public class TransactionController {
 
     private final TransactionService service;
+    private final OwnMoneyService ownMoney;
     private final CurrentUser currentUser;
 
     @Operation(summary = "Lista movimentações com filtros e paginação (ordenadas por data desc)")
@@ -78,6 +81,18 @@ public class TransactionController {
                         org.springframework.http.ContentDisposition.attachment().filename(name).build().toString())
                 .contentType(new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
                 .body(csv);
+    }
+
+    @Operation(summary = "Receitas e despesas que parecem dinheiro da própria pessoa (aplicação, resgate, transferência para si)")
+    @GetMapping("/own-money/suggestions")
+    public java.util.List<OwnMoneySuggestion> ownMoneySuggestions() {
+        return ownMoney.suggestions(currentUser.dataOwnerId());
+    }
+
+    @Operation(summary = "Diz se os lançamentos são dinheiro próprio (fora das receitas e despesas) ou não")
+    @PostMapping("/own-money")
+    public java.util.Map<String, Integer> markOwnMoney(@Valid @RequestBody OwnMoneyRequest request) {
+        return java.util.Map.of("updated", ownMoney.mark(currentUser.dataOwnerId(), request));
     }
 
     @GetMapping("/{id}")

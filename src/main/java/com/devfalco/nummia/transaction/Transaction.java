@@ -93,4 +93,11 @@ public class Transaction extends BaseEntity {
     /** De quem é, na conta família (null = da casa). */
     @Column(name = "person_id")
     private UUID personId;
+
+    /**
+     * Dinheiro que só mudou de lugar (aplicação, resgate, transferência para si): vale para o saldo
+     * da conta, mas não é receita nem despesa. Null = ninguém disse ainda; false = conta normalmente.
+     */
+    @Column(name = "own_money")
+    private Boolean ownMoney;
 }

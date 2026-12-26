@@ -26,6 +26,8 @@ public record TransactionRequest(
         @jakarta.validation.constraints.Min(value = 1, message = "Parcelas devem ser de 1 a 48")
         @jakarta.validation.constraints.Max(value = 48, message = "Parcelas devem ser de 1 a 48") Integer installments,
         /** De quem é: id da pessoa ou SHARED (da casa). Ausente: quem lança; ao editar, não muda. */
-        String person
+        String person,
+        /** Só mudou de lugar: não conta como receita nem despesa. Ausente ao editar: não muda. */
+        Boolean ownMoney
 ) {
 }

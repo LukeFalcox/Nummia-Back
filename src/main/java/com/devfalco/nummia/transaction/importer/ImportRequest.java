@@ -42,8 +42,16 @@ public record ImportRequest(
              * Com investmentName: só atualiza o investimento, sem criar o lançamento na conta (a
              * aplicação já foi importada antes, por exemplo).
              */
-            Boolean investmentOnly
+            Boolean investmentOnly,
+            /** Só mudou de lugar: não conta como receita nem despesa. Ausente: vale para aplicações e resgates. */
+            Boolean ownMoney
     ) {
+        /** O que gravar no lançamento; nulo = não se sabe. */
+        Boolean ownMoneyOrDefault() {
+            if (ownMoney != null) return ownMoney;
+            return investmentName != null && !investmentName.isBlank() ? Boolean.TRUE : null;
+        }
+
         public boolean onlyInvestment() {
             return Boolean.TRUE.equals(investmentOnly) && investmentName != null && !investmentName.isBlank()
                     && transferAccountId == null;

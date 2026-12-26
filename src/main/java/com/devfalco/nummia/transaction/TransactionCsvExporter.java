@@ -20,11 +20,15 @@ final class TransactionCsvExporter {
     /** Só na conta família, com mais de uma pessoa. */
     private static final String PERSON_HEADER = ";De quem";
 
+    /** Aplicação, resgate ou transferência para si: não entra nas receitas nem nas despesas. */
+    private static final String OWN_MONEY_HEADER = ";Dinheiro próprio";
+
     private TransactionCsvExporter() {
     }
 
     static byte[] export(List<Transaction> transactions, Map<UUID, String> people) {
-        StringBuilder sb = new StringBuilder(HEADER).append(people.isEmpty() ? "" : PERSON_HEADER).append("\r\n");
+        StringBuilder sb = new StringBuilder(HEADER).append(people.isEmpty() ? "" : PERSON_HEADER)
+                .append(OWN_MONEY_HEADER).append("\r\n");
         for (Transaction t : transactions) {
             BigDecimal value = t.getType() == TransactionType.EXPENSE ? t.getAmount().negate() : t.getAmount();
             sb.append(t.getDate().format(DATE)).append(';')
@@ -39,6 +43,7 @@ final class TransactionCsvExporter {
             if (!people.isEmpty()) {
                 sb.append(';').append(text(t.getPersonId() == null ? "Da casa" : people.get(t.getPersonId())));
             }
+            sb.append(';').append(Boolean.TRUE.equals(t.getOwnMoney()) ? "Sim" : "Não");
             sb.append("\r\n");
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream();

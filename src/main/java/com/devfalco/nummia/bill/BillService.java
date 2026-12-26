@@ -106,7 +106,7 @@ public class BillService {
         BigDecimal amount = req.amount() != null ? req.amount() : b.getAmount();
         var created = transactionService.create(userId, new TransactionRequest(b.getType(), amount, b.getDescription(),
                 date, req.accountId(), null, b.getCategory().getId(), b.getNotes(), false, null,
-                people.asRequest(userId, b.getPersonId())));
+                people.asRequest(userId, b.getPersonId()), null));
         b.setPaidAt(date);
         b.setTransactionId(created.id());
         b.setAccount(accounts.get(userId, req.accountId()));

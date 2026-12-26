@@ -2,6 +2,7 @@ package com.devfalco.nummia.transaction.importer;
 
 import com.devfalco.nummia.account.AccountRepository;
 import com.devfalco.nummia.account.AccountService;
+import com.devfalco.nummia.account.AccountType;
 import com.devfalco.nummia.account.FinancialAccount;
 import com.devfalco.nummia.billing.PlanService;
 import com.devfalco.nummia.category.Category;
@@ -10,6 +11,7 @@ import com.devfalco.nummia.category.CategoryType;
 import com.devfalco.nummia.common.Money;
 import com.devfalco.nummia.common.exception.BusinessException;
 import com.devfalco.nummia.household.HouseholdPeople;
+import com.devfalco.nummia.transaction.OwnMoneyService;
 import com.devfalco.nummia.transaction.Transaction;
 import com.devfalco.nummia.transaction.TransactionRepository;
 import com.devfalco.nummia.transaction.TransactionService;
@@ -51,6 +53,7 @@ public class StatementImportService {
     private final TransactionService transactionService;
     private final PlanService plans;
     private final HouseholdPeople people;
+    private final OwnMoneyService ownMoney;
     private final com.devfalco.nummia.investment.InvestmentService investments;
 
     @Transactional(readOnly = true)
@@ -69,6 +72,7 @@ public class StatementImportService {
         DuplicateIndex duplicates = duplicates(userId, accountId, parsed.rows());
         LocalDate today = LocalDate.now();
         InvestmentMovementDetector investmentMoves = new InvestmentMovementDetector(account);
+        OwnMoneyDetector own = ownMoney.detectorFor(account.getPersonId() != null ? account.getPersonId() : userId);
         CardPaymentDetector payments = new CardPaymentDetector(account,
                 accountRepository.findByUserIdAndArchivedFalseOrderByNameAsc(userId),
                 transactions.findTransfers(userId, accountId, today.minusYears(1), today));
@@ -85,7 +89,9 @@ public class StatementImportService {
                     return new ImportPreviewResponse.Item(row.date(), row.description(), amount, type,
                             suggester.suggest(categoryType, row.description()), duplicate,
                             payment, payment ? payments.counterpart(row) : null,
-                            payment ? null : investmentMoves.investmentName(row));
+                            payment ? null : investmentMoves.investmentName(row),
+                            !payment && account.getType() != AccountType.CREDIT_CARD
+                                    && own.detect(row.description(), row.amount().signum() < 0) != null);
                 })
                 .toList();
         return new ImportPreviewResponse(parsed.format().name(), items, parsed.skipped());
@@ -115,10 +121,10 @@ public class StatementImportService {
                         boolean in = i.type() == TransactionType.INCOME;
                         return new TransactionRequest(TransactionType.TRANSFER, i.amount(), i.description(), i.date(),
                                 in ? i.transferAccountId() : request.accountId(),
-                                in ? request.accountId() : i.transferAccountId(), null, null, false, null, null);
+                                in ? request.accountId() : i.transferAccountId(), null, null, false, null, null, null);
                     }
                     return new TransactionRequest(i.type(), i.amount(), i.description(), i.date(),
-                            request.accountId(), null, i.categoryId(), null, false, null, null);
+                            request.accountId(), null, i.categoryId(), null, false, null, null, i.ownMoneyOrDefault());
                 })
                 .toList();
         String person = request.person() != null || account.getPersonId() == null ? request.person()
