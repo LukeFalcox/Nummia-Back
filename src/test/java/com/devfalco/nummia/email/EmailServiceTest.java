@@ -77,6 +77,18 @@ class EmailServiceTest extends IntegrationTest {
                 .doesNotContain("Receitas").doesNotContain("Faltou").doesNotContain("mais subiu");
     }
 
+    @Test
+    void b3ReminderLinksToTheImportAndToTheSettings() throws Exception {
+        assertThat(emails.sendB3ImportReminder("ana@exemplo.com", "Ana Souza",
+                "https://nummia.app.br/investimentos?importar=b3&utm_source=email",
+                "https://nummia.app.br/configuracoes")).isTrue();
+        MimeMessage message = sent();
+        assertThat(message.getSubject()).isEqualTo("Hora de atualizar seus investimentos");
+        assertThat(html(message)).contains("Olá, Ana!").contains("Posição").contains("Movimentação")
+                .contains("https://nummia.app.br/investimentos?importar=b3&amp;utm_source=email")
+                .contains("https://nummia.app.br/configuracoes");
+    }
+
     private boolean report(String income, String expense, String previousExpense, CategoryComparison... categories) {
         YearMonth month = YearMonth.of(2026, 12);
         return emails.sendMonthlyReport("ana@exemplo.com", "Ana Souza",

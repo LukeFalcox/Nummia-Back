@@ -10,5 +10,6 @@ public enum NotificationType {
     BILL_DUE,
     GOAL_AUTO_CONTRIBUTION,
     MONTHLY_SUMMARY,
+    B3_IMPORT_REMINDER,
     INSIGHT
 }
