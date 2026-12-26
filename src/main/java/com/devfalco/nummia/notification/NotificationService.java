@@ -6,6 +6,7 @@ import com.devfalco.nummia.common.web.PageResponse;
 import com.devfalco.nummia.notification.dto.NotificationResponse;
 import com.devfalco.nummia.user.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ public class NotificationService {
     private final NotificationRepository repository;
     private final UserRepository users;
     private final AutomationEventPublisher automation;
+    private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
     public PageResponse<NotificationResponse> list(UUID userId, boolean unreadOnly, Pageable pageable) {
@@ -79,6 +81,7 @@ public class NotificationService {
                 "severity", severity.name(),
                 "title", title,
                 "message", message));
+        events.publishEvent(new NotificationCreatedEvent(n.getId(), userId, type.name(), title, message));
         return Optional.of(n);
     }
 }

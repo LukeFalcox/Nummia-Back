@@ -10,7 +10,9 @@ import com.devfalco.nummia.common.Periods;
 import com.devfalco.nummia.common.exception.BusinessException;
 import com.devfalco.nummia.common.exception.ConflictException;
 import com.devfalco.nummia.common.exception.NotFoundException;
+import com.devfalco.nummia.transaction.CategoryTotal;
 import com.devfalco.nummia.transaction.TransactionRepository;
+import com.devfalco.nummia.transaction.TransactionType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,7 +21,9 @@ import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -32,8 +36,14 @@ public class BudgetService {
     @Transactional(readOnly = true)
     public List<BudgetResponse> list(UUID userId, YearMonth month) {
         YearMonth m = Periods.orCurrent(month);
-        return repository.findByUserIdAndYearAndMonth(userId, m.getYear(), m.getMonthValue()).stream()
-                .map(b -> toResponse(userId, b))
+        List<Budget> budgets = repository.findByUserIdAndYearAndMonth(userId, m.getYear(), m.getMonthValue());
+        if (budgets.isEmpty()) return List.of();
+        // Uma consulta para o mês todo, em vez de uma por orçamento.
+        Map<UUID, BigDecimal> spent = transactions
+                .totalsByCategory(userId, TransactionType.EXPENSE, Periods.start(m), Periods.end(m)).stream()
+                .collect(Collectors.toMap(CategoryTotal::categoryId, CategoryTotal::total));
+        return budgets.stream()
+                .map(b -> toResponse(b, Money.of(spent.get(b.getCategory().getId()))))
                 .sorted(Comparator.comparing(BudgetResponse::usedPercentage).reversed())
                 .toList();
     }
@@ -107,8 +117,12 @@ public class BudgetService {
 
     public BudgetResponse toResponse(UUID userId, Budget b) {
         YearMonth m = b.period();
-        BigDecimal spent = Money.of(transactions.sumExpensesByCategory(
-                userId, b.getCategory().getId(), Periods.start(m), Periods.end(m)));
+        return toResponse(b, Money.of(transactions.sumExpensesByCategory(
+                userId, b.getCategory().getId(), Periods.start(m), Periods.end(m))));
+    }
+
+    private static BudgetResponse toResponse(Budget b, BigDecimal spent) {
+        YearMonth m = b.period();
         BigDecimal used = Money.percentage(spent, b.getLimitAmount());
         BudgetStatus status = used.compareTo(BigDecimal.valueOf(100)) > 0 ? BudgetStatus.EXCEEDED
                 : used.compareTo(BigDecimal.valueOf(b.getAlertThreshold())) >= 0 ? BudgetStatus.WARNING
