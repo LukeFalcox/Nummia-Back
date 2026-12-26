@@ -156,7 +156,9 @@ class B3PositionTest extends IntegrationTest {
         mvc.perform(multipart("/api/investments/import/b3")
                         .file(new MockMultipartFile("file", "movimentacao.xlsx", "application/octet-stream", xlsx(onlyMovements)))
                         .header("Authorization", "Bearer " + token))
-                .andExpect(status().isUnprocessableEntity());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.imported").value(0))
+                .andExpect(jsonPath("$.movements").value(3));
         getJson(token, "/api/investments/summary")
                 .andExpect(jsonPath("$.totalBalance").value(2140 + 5250 + 5100));
 

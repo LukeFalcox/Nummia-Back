@@ -25,7 +25,7 @@ import java.util.zip.ZipInputStream;
 final class XlsxReader {
 
     private static final long MAX_ENTRY_BYTES = 20L * 1024 * 1024;
-    private static final int MAX_ROWS = 5000;
+    static final int MAX_ROWS = 5000;
     private static final int MAX_COLS = 100;
 
     private XlsxReader() {

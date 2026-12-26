@@ -7,6 +7,9 @@ import com.devfalco.nummia.goal.dto.ContributionRequest;
 import com.devfalco.nummia.goal.dto.ContributionResponse;
 import com.devfalco.nummia.goal.dto.GoalRequest;
 import com.devfalco.nummia.goal.dto.GoalResponse;
+import com.devfalco.nummia.investment.Investment;
+import com.devfalco.nummia.investment.InvestmentIncomeService;
+import com.devfalco.nummia.investment.InvestmentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -18,6 +21,7 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -30,18 +34,54 @@ public class GoalService {
     private final com.devfalco.nummia.billing.PlanService plans;
     private final ApplicationEventPublisher events;
     private final com.devfalco.nummia.notification.NotificationService notifications;
+    private final InvestmentRepository investments;
+    private final InvestmentIncomeService investmentIncome;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public List<GoalResponse> list(UUID userId, GoalStatus status) {
-        List<Goal> goals = status == null
-                ? repository.findByUserIdOrderByCreatedAtDesc(userId)
-                : repository.findByUserIdAndStatusOrderByDeadlineAsc(userId, status);
-        return goals.stream().map(GoalService::toResponse).toList();
+        List<Goal> goals = repository.findByUserIdOrderByCreatedAtDesc(userId);
+        BigDecimal income = syncWithInvestments(userId, goals);
+        // O filtro vem depois: acompanhar a carteira pode concluir ou reabrir a meta.
+        var stream = goals.stream();
+        if (status != null) {
+            stream = stream.filter(g -> g.getStatus() == status)
+                    .sorted(Comparator.comparing(Goal::getDeadline, Comparator.nullsLast(Comparator.naturalOrder())));
+        }
+        return stream.map(g -> toResponse(g, income)).toList();
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public GoalResponse find(UUID userId, UUID id) {
-        return toResponse(get(userId, id));
+        return synced(get(userId, id));
+    }
+
+    private GoalResponse synced(Goal g) {
+        return toResponse(g, syncWithInvestments(g.getUserId(), List.of(g)));
+    }
+
+    /**
+     * Atualiza as metas ligadas à carteira com o total de hoje e a renda passiva.
+     *
+     * @return a renda passiva mensal (null se não há meta ligada ou proventos importados)
+     */
+    private BigDecimal syncWithInvestments(UUID userId, List<Goal> goals) {
+        List<Goal> linked = goals.stream()
+                .filter(g -> g.isLinkedToInvestments() && g.getStatus() != GoalStatus.CANCELLED).toList();
+        if (linked.isEmpty()) return null;
+        BigDecimal total = investments.findByUserIdOrderByBalanceDesc(userId).stream()
+                .map(Investment::getBalance).reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal income = investmentIncome.monthlyAverage(userId);
+        for (Goal g : linked) {
+            boolean changed = g.getCurrentAmount().compareTo(total) != 0;
+            GoalStatus before = g.getStatus();
+            g.setCurrentAmount(Money.of(total));
+            boolean incomeReached = g.getPassiveIncomeTarget() == null
+                    || (income != null && income.compareTo(g.getPassiveIncomeTarget()) >= 0);
+            g.setStatus(total.compareTo(g.getTargetAmount()) >= 0 && incomeReached
+                    ? GoalStatus.COMPLETED : GoalStatus.ACTIVE);
+            if (changed || before != g.getStatus()) events.publishEvent(new GoalProgressEvent(userId, g.getId()));
+        }
+        return income;
     }
 
     @Transactional
@@ -51,14 +91,14 @@ public class GoalService {
         Goal g = new Goal();
         g.setUserId(userId);
         apply(g, req);
-        g.setCurrentAmount(Money.of(req.initialAmount()));
-        updateCompletion(g);
+        g.setCurrentAmount(g.isLinkedToInvestments() ? Money.zero() : Money.of(req.initialAmount()));
+        if (!g.isLinkedToInvestments()) updateCompletion(g);
         applyAuto(g, req, LocalDate.now());
         repository.save(g);
         if (g.getCurrentAmount().signum() > 0) {
             addContribution(g, g.getCurrentAmount(), LocalDate.now(), "Valor inicial");
         }
-        return toResponse(g);
+        return synced(g);
     }
 
     @Transactional
@@ -69,9 +109,9 @@ public class GoalService {
         }
         apply(g, req);
         if (req.status() != null) g.setStatus(req.status());
-        if (g.getStatus() != GoalStatus.CANCELLED) updateCompletion(g);
+        if (g.getStatus() != GoalStatus.CANCELLED && !g.isLinkedToInvestments()) updateCompletion(g);
         applyAuto(g, req, LocalDate.now());
-        return toResponse(g);
+        return synced(g);
     }
 
     @Transactional
@@ -85,6 +125,9 @@ public class GoalService {
         if (g.getStatus() == GoalStatus.CANCELLED) {
             throw new BusinessException("Não é possível movimentar uma meta cancelada.");
         }
+        if (g.isLinkedToInvestments()) {
+            throw new BusinessException("Esta meta acompanha seus investimentos: atualize a aba Investimentos.");
+        }
         if (req.amount().signum() == 0) {
             throw new BusinessException("O valor do aporte não pode ser zero.");
         }
@@ -96,7 +139,7 @@ public class GoalService {
         updateCompletion(g);
         addContribution(g, Money.of(req.amount()), req.date() != null ? req.date() : LocalDate.now(), req.note());
         events.publishEvent(new GoalProgressEvent(userId, g.getId()));
-        return toResponse(g);
+        return toResponse(g, null);
     }
 
     @Transactional(readOnly = true)
@@ -110,7 +153,7 @@ public class GoalService {
         return repository.findByIdAndUserId(id, userId).orElseThrow(() -> NotFoundException.of("Meta"));
     }
 
-    public static GoalResponse toResponse(Goal g) {
+    private static GoalResponse toResponse(Goal g, BigDecimal passiveIncome) {
         BigDecimal remaining = g.getTargetAmount().subtract(g.getCurrentAmount()).max(BigDecimal.ZERO);
         Long months = null;
         BigDecimal monthly = null;
@@ -122,7 +165,8 @@ public class GoalService {
         return new GoalResponse(g.getId(), g.getName(), g.getDescription(), g.getTargetAmount(), g.getCurrentAmount(),
                 Money.of(remaining), Money.percentage(g.getCurrentAmount(), g.getTargetAmount()), g.getDeadline(),
                 months, monthly, g.getStatus(), g.getIcon(), g.getColor(), g.getAutoAmount(), g.getAutoDay(),
-                g.getNextAutoDate());
+                g.getNextAutoDate(), g.isLinkedToInvestments(), g.getPassiveIncomeTarget(),
+                g.isLinkedToInvestments() ? passiveIncome : null);
     }
 
     private void addContribution(Goal g, BigDecimal amount, LocalDate date, String note) {
@@ -140,7 +184,8 @@ public class GoalService {
      * ainda não passou, ou do próximo. Mudar só o valor mantém a data já agendada.
      */
     private static void applyAuto(Goal g, GoalRequest req, LocalDate today) {
-        boolean on = req.autoAmount() != null && req.autoAmount().signum() > 0 && g.getStatus() == GoalStatus.ACTIVE;
+        boolean on = req.autoAmount() != null && req.autoAmount().signum() > 0 && g.getStatus() == GoalStatus.ACTIVE
+                && !g.isLinkedToInvestments();
         if (!on) {
             g.setAutoAmount(null);
             g.setAutoDay(null);
@@ -223,5 +268,11 @@ public class GoalService {
         g.setDeadline(req.deadline());
         g.setIcon(req.icon());
         g.setColor(req.color());
+        if (req.linkedToInvestments() != null) {
+            g.setLinkedToInvestments(req.linkedToInvestments());
+            boolean income = req.linkedToInvestments() && req.passiveIncomeTarget() != null
+                    && req.passiveIncomeTarget().signum() > 0;
+            g.setPassiveIncomeTarget(income ? Money.of(req.passiveIncomeTarget()) : null);
+        }
     }
 }

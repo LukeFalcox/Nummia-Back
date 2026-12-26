@@ -3,6 +3,8 @@ package com.devfalco.nummia.investment;
 import com.devfalco.nummia.common.exception.BusinessException;
 import com.devfalco.nummia.common.exception.NotFoundException;
 import com.devfalco.nummia.investment.b3.B3PositionParser;
+import com.devfalco.nummia.investment.b3.B3MovementParser;
+import com.devfalco.nummia.investment.dto.B3ImportResponse;
 import com.devfalco.nummia.investment.dto.InvestmentRequest;
 import com.devfalco.nummia.investment.dto.InvestmentResponse;
 import com.devfalco.nummia.investment.dto.InvestmentSummaryResponse;
@@ -28,6 +30,7 @@ public class InvestmentService {
     private static final BigDecimal HUNDRED = BigDecimal.valueOf(100);
 
     private final InvestmentRepository repository;
+    private final InvestmentIncomeService income;
 
     @Transactional(readOnly = true)
     public List<InvestmentResponse> list(UUID userId) {
@@ -131,14 +134,19 @@ public class InvestmentService {
     }
 
     /**
-     * Substitui os investimentos vindos da B3 pelos da planilha de posição (é uma foto do dia).
-     *
-     * @return quantos investimentos foram importados
+     * Importa uma planilha da B3. A de Posição (uma foto do dia) substitui os investimentos vindos da
+     * B3; a de Movimentação alimenta os proventos e o preço médio, sem mexer no saldo.
      */
     @Transactional
-    public int importB3(UUID userId, byte[] file) {
+    public B3ImportResponse importB3(UUID userId, byte[] file) {
         if (file == null || file.length == 0) throw new BusinessException("Envie a planilha da B3.");
         if (file.length > 5 * 1024 * 1024) throw new BusinessException("A planilha passa de 5 MB.");
+        List<B3MovementParser.Movement> movements = B3MovementParser.parse(file);
+        if (!movements.isEmpty()) {
+            int saved = income.replacePeriod(userId, movements);
+            income.fillInvestedAmounts(userId);
+            return new B3ImportResponse(0, saved);
+        }
         List<B3PositionParser.Position> positions = B3PositionParser.parse(file);
         repository.deleteByUserIdAndSource(userId, InvestmentSource.B3);
         repository.flush();
@@ -158,13 +166,16 @@ public class InvestmentService {
             i.setDueDate(p.dueDate());
             repository.save(i);
         }
-        return positions.size();
+        repository.flush();
+        income.fillInvestedAmounts(userId);
+        return new B3ImportResponse(positions.size(), 0);
     }
 
-    /** Tira da aba todos os investimentos vindos da planilha da B3 (os manuais e do Open Finance ficam). */
+    /** Tira da aba tudo o que veio das planilhas da B3, com os proventos (os manuais e do Open Finance ficam). */
     @Transactional
     public void clearB3(UUID userId) {
         repository.deleteByUserIdAndSource(userId, InvestmentSource.B3);
+        income.clear(userId);
     }
 
     private static String subtypeFromName(String name) {

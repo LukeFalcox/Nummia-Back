@@ -22,6 +22,10 @@ public record GoalRequest(
         @Pattern(regexp = "^#[0-9A-Fa-f]{6}$", message = "Cor deve estar no formato #RRGGBB") String color,
         /** Aporte automático mensal (vazio ou zero desliga). */
         @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal autoAmount,
-        @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(31) Integer autoDay
+        @jakarta.validation.constraints.Min(1) @jakarta.validation.constraints.Max(31) Integer autoDay,
+        /** Acompanhar o total dos investimentos (null mantém como está). */
+        Boolean linkedToInvestments,
+        /** Renda passiva desejada por mês; só vale com linkedToInvestments. */
+        @DecimalMin("0.00") @Digits(integer = 13, fraction = 2) BigDecimal passiveIncomeTarget
 ) {
 }
