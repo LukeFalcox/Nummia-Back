@@ -56,6 +56,10 @@ public class User extends BaseEntity {
     @Column(name = "two_factor_last_step")
     private Long twoFactorLastStep;
 
+    /** Último dia do teste grátis do Premium (null = sem teste). */
+    @Column(name = "premium_trial_ends_on")
+    private java.time.LocalDate premiumTrialEndsOn;
+
     /** Origem do cadastro (UTM do primeiro acesso e domínio de referência). */
     @Column(name = "signup_source", length = 100)
     private String signupSource;

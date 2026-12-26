@@ -6,6 +6,9 @@ import com.devfalco.nummia.billing.dto.PlanOverviewResponse.Usage;
 import com.devfalco.nummia.config.NummiaProperties;
 import com.devfalco.nummia.goal.GoalRepository;
 import com.devfalco.nummia.goal.GoalStatus;
+import com.devfalco.nummia.household.HouseholdMemberRepository;
+import com.devfalco.nummia.user.User;
+import com.devfalco.nummia.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
+import java.util.Optional;
 import java.util.UUID;
 
 /** Plano do usuário e limites do plano Grátis. */
@@ -23,6 +27,8 @@ public class PlanService {
     static final ZoneId ZONE = ZoneId.of("America/Sao_Paulo");
 
     private final SubscriptionRepository subscriptions;
+    private final UserRepository users;
+    private final HouseholdMemberRepository householdMembers;
     private final AccountRepository accounts;
     private final GoalRepository goals;
     private final AssistantUsageRepository assistantUsage;
@@ -35,8 +41,46 @@ public class PlanService {
 
     @Transactional(readOnly = true)
     public Plan plan(UUID userId) {
+        return premiumSource(userId).isPresent() ? Plan.PREMIUM : Plan.FREE;
+    }
+
+    /**
+     * De onde vem o Premium (vazio = plano Grátis). A assinatura da própria pessoa vem primeiro.
+     * Quem participa de uma conta família usa os dados do dono, então o plano que vale é o dele.
+     */
+    @Transactional(readOnly = true)
+    public Optional<PremiumSource> premiumSource(UUID userId) {
+        Optional<PremiumSource> own = subscriptionSource(userId);
+        if (own.isPresent()) {
+            return own;
+        }
+        Optional<UUID> ownerId = householdMembers.findOwnerIdByMemberId(userId);
+        if (ownerId.isPresent()) {
+            boolean ownerPremium = subscriptionSource(ownerId.get()).isPresent() || inTrial(ownerId.get());
+            return ownerPremium ? Optional.of(PremiumSource.FAMILY) : Optional.empty();
+        }
+        return inTrial(userId) ? Optional.of(PremiumSource.TRIAL) : Optional.empty();
+    }
+
+    private Optional<PremiumSource> subscriptionSource(UUID userId) {
         return subscriptions.findByUserId(userId).filter(s -> s.isPremium(today()))
-                .map(s -> Plan.PREMIUM).orElse(Plan.FREE);
+                .map(s -> s.isLifetime() ? PremiumSource.LIFETIME : PremiumSource.SUBSCRIPTION);
+    }
+
+    /** Último dia do teste grátis, mesmo que já tenha passado (vazio = nunca teve). */
+    @Transactional(readOnly = true)
+    public Optional<LocalDate> trialEndsOn(UUID userId) {
+        return users.findById(userId).map(User::getPremiumTrialEndsOn);
+    }
+
+    private boolean inTrial(UUID userId) {
+        return trialEndsOn(userId).filter(end -> !end.isBefore(today())).isPresent();
+    }
+
+    /** Último dia do teste de quem se cadastra hoje (null = teste desligado). */
+    public LocalDate newTrialEnd() {
+        int days = properties.billing().premiumTrialDays();
+        return days == 0 ? null : today().plusDays(days);
     }
 
     public boolean isPremium(UUID userId) {

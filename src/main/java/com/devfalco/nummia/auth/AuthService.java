@@ -9,6 +9,7 @@ import com.devfalco.nummia.twofactor.TwoFactorChallengeStore;
 import com.devfalco.nummia.twofactor.TwoFactorService;
 import com.devfalco.nummia.auth.dto.RegisterRequest;
 import com.devfalco.nummia.auth.dto.SignupSource;
+import com.devfalco.nummia.billing.PlanService;
 import com.devfalco.nummia.category.CategoryService;
 import com.devfalco.nummia.common.exception.ConflictException;
 import com.devfalco.nummia.common.exception.UnauthorizedException;
@@ -48,6 +49,7 @@ public class AuthService {
     private final TwoFactorChallengeStore twoFactorChallenges;
     private final TwoFactorService twoFactor;
     private final ApplicationEventPublisher events;
+    private final PlanService plans;
 
     @Transactional
     public AuthResponse register(RegisterRequest req) {
@@ -60,6 +62,7 @@ public class AuthService {
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(req.password()));
         applySource(user, req.source());
+        user.setPremiumTrialEndsOn(plans.newTrialEnd());
         users.save(user);
         categoryService.createDefaults(user.getId());
         audit.log(user.getId(), "USER_REGISTERED");

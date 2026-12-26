@@ -55,6 +55,11 @@ public class Subscription extends BaseEntity {
     @Column(name = "last_synced_at")
     private Instant lastSyncedAt;
 
+    /** Premium de cortesia, sem data para acabar (linha criada à mão, com o fim em 9999). */
+    public boolean isLifetime() {
+        return currentPeriodEnd != null && currentPeriodEnd.getYear() >= 9000;
+    }
+
     public boolean isPremium(LocalDate today) {
         return currentPeriodEnd != null && !currentPeriodEnd.isBefore(today);
     }
