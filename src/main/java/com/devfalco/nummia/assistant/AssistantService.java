@@ -5,6 +5,7 @@ import com.devfalco.nummia.analysis.AnalysisService;
 import com.devfalco.nummia.assistant.ai.AiReply;
 import com.devfalco.nummia.assistant.ai.AiRequest;
 import com.devfalco.nummia.assistant.ai.FinancialContext;
+import com.devfalco.nummia.assistant.ai.InvestmentTargetMessage;
 import com.devfalco.nummia.assistant.ai.LocalAiClient;
 import com.devfalco.nummia.assistant.ai.WebhookAiClient;
 import com.devfalco.nummia.assistant.dto.ChatResponse;
@@ -14,6 +15,7 @@ import com.devfalco.nummia.common.exception.BusinessException;
 import com.devfalco.nummia.config.NummiaProperties;
 import com.devfalco.nummia.goal.GoalService;
 import com.devfalco.nummia.goal.GoalStatus;
+import com.devfalco.nummia.investment.InvestmentAllocationService;
 import com.devfalco.nummia.user.User;
 import com.devfalco.nummia.user.UserService;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +35,8 @@ import java.util.UUID;
 /**
  * Agente Financeiro: monta o contexto com dados calculados pelo Back-End e delega a
  * interpretação ao serviço de IA. O assistente é somente leitura — não executa
- * transferências, pagamentos ou alterações financeiras.
+ * transferências, pagamentos ou alterações financeiras. A única coisa que ele grava, além da conversa,
+ * é a divisão da carteira que a pessoa escolhe.
  */
 @Slf4j
 @Service
@@ -47,6 +50,7 @@ public class AssistantService {
     private final AccountService accounts;
     private final BudgetService budgets;
     private final GoalService goals;
+    private final InvestmentAllocationService allocation;
     private final WebhookAiClient remoteClient;
     private final LocalAiClient localClient;
     private final NummiaProperties properties;
@@ -60,6 +64,8 @@ public class AssistantService {
         plans.consumeAssistantQuestion(userId);
         List<AiRequest.HistoryItem> history = history(userId);
         save(userId, MessageRole.USER, message.trim(), null);
+
+        InvestmentTargetMessage.change(message).ifPresent(target -> allocation.replaceTargets(userId, target));
 
         AiRequest request = new AiRequest(userId, message.trim(), history, context(userId, user.getCurrency()));
         AiReply reply = ask(request);
@@ -93,7 +99,8 @@ public class AssistantService {
                 budgets.list(userId, month),
                 goals.list(userId, GoalStatus.ACTIVE),
                 analysis.anomalies(userId, month, 3),
-                analysis.recommendations(userId, month));
+                analysis.recommendations(userId, month),
+                allocation.get(userId));
     }
 
     private AiReply ask(AiRequest request) {

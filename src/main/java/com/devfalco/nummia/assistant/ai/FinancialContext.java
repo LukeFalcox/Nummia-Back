@@ -7,6 +7,7 @@ import com.devfalco.nummia.analysis.dto.PeriodComparison;
 import com.devfalco.nummia.analysis.dto.Recommendation;
 import com.devfalco.nummia.budget.dto.BudgetResponse;
 import com.devfalco.nummia.goal.dto.GoalResponse;
+import com.devfalco.nummia.investment.dto.InvestmentAllocation;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -24,6 +25,7 @@ public record FinancialContext(
         List<BudgetResponse> budgets,
         List<GoalResponse> goals,
         List<Anomaly> anomalies,
-        List<Recommendation> recommendations
+        List<Recommendation> recommendations,
+        InvestmentAllocation investments
 ) {
 }

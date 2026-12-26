@@ -17,6 +17,7 @@ import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
@@ -29,11 +30,14 @@ public class LocalAiClient implements AiClient {
     private static final List<String> DEFAULT_SUGGESTIONS = List.of(
             "Qual é o meu saldo?",
             "Quais foram meus maiores gastos este mês?",
-            "Como estão meus orçamentos?",
+            "Como estão meus investimentos?",
+            "Explica fundo imobiliário",
             "Como posso economizar?");
 
     @Override
     public AiReply chat(AiRequest request) {
+        Optional<AiReply> investments = InvestmentGuide.answer(request);
+        if (investments.isPresent()) return investments.get();
         String q = normalize(request.message());
         FinancialContext ctx = request.context();
         String reply;
@@ -126,7 +130,7 @@ public class LocalAiClient implements AiClient {
     private String overview(FinancialContext ctx) {
         FinancialSummary s = ctx.summary();
         return ("Resumo de %s: receitas de R$ %s, despesas de R$ %s e resultado de R$ %s. Saldo consolidado: R$ %s.\n\n"
-                + "Posso ajudar com saldo, gastos, orçamentos, metas, comparações entre meses e dicas de economia.")
+                + "Posso ajudar com saldo, gastos, orçamentos, metas, comparações entre meses, dicas de economia e dúvidas sobre investimentos.")
                 .formatted(month(s.month()), brl(s.income()), brl(s.expense()), brl(s.result()), brl(s.totalBalance()));
     }
 
@@ -180,7 +184,7 @@ public class LocalAiClient implements AiClient {
         return false;
     }
 
-    private static String normalize(String s) {
+    static String normalize(String s) {
         return Normalizer.normalize(s, Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
     }
 }
