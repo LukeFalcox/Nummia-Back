@@ -7,12 +7,13 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
- * Reconhece o dinheiro que só mudou de lugar: aplicação, resgate e transferência entre contas da
- * própria pessoa (para a corretora, por exemplo). Não é receita nem despesa.
+ * Reconhece o dinheiro que só mudou de lugar: aplicação, resgate, criptomoedas, transferência entre
+ * contas da própria pessoa (para a corretora, por exemplo) e crédito do cartão que virou saldo na
+ * conta. Não é receita nem despesa.
  */
 public final class OwnMoneyDetector {
 
-    public enum Reason { INVESTMENT, OWN_TRANSFER }
+    public enum Reason { INVESTMENT, OWN_TRANSFER, CARD_CREDIT }
 
     private static final Pattern TRANSFER = Pattern.compile("\\b(pix|transferencia|transf|ted|doc|tef)\\b");
     /** Conta em corretora ou distribuidora, que é de investimento e costuma ser da mesma pessoa. */
@@ -22,6 +23,11 @@ public final class OwnMoneyDetector {
      * receita, e o que recebe é pagamento.
      */
     private static final Pattern COMPANY = Pattern.compile("\\b\\d{2}\\.?\\d{3}\\.?\\d{3}/\\d{4}-?\\d{2}\\b");
+    private static final String CRYPTO = " de (criptomoedas?|criptoativos?|cripto|bitcoin)\\b";
+    private static final Pattern CRYPTO_BUY = Pattern.compile("\\bcompra" + CRYPTO);
+    private static final Pattern CRYPTO_SELL = Pattern.compile("\\bvenda" + CRYPTO);
+    /** "Pix no crédito": o cartão põe dinheiro na conta. É dívida na fatura, não receita. */
+    private static final Pattern CARD_CREDIT = Pattern.compile("\\bvalor adicionado\\b.*\\bcartao de credito\\b");
     private static final Set<String> PARTICLES = Set.of("de", "da", "do", "das", "dos", "e");
 
     private final List<String> nameWords;
@@ -34,7 +40,10 @@ public final class OwnMoneyDetector {
     /** @param outgoing true = saiu da conta; false = entrou */
     public Reason detect(String description, boolean outgoing) {
         if (InvestmentMovementDetector.product(description, outgoing) != null) return Reason.INVESTMENT;
-        return isOwnTransfer(StatementParser.normalize(description)) ? Reason.OWN_TRANSFER : null;
+        String text = StatementParser.normalize(description);
+        if ((outgoing ? CRYPTO_BUY : CRYPTO_SELL).matcher(text).find()) return Reason.INVESTMENT;
+        if (!outgoing && CARD_CREDIT.matcher(text).find()) return Reason.CARD_CREDIT;
+        return isOwnTransfer(text) ? Reason.OWN_TRANSFER : null;
     }
 
     /**

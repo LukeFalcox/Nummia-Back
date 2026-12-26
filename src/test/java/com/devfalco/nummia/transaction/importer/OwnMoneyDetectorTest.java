@@ -17,6 +17,23 @@ class OwnMoneyDetectorTest {
     }
 
     @Test
+    void cryptoIsAnInvestment() {
+        assertThat(ana.detect("Compra de criptomoedas", true)).isEqualTo(Reason.INVESTMENT);
+        assertThat(ana.detect("Venda de criptomoedas", false)).isEqualTo(Reason.INVESTMENT);
+        assertThat(ana.detect("Compra no débito - Cripto Café", true)).isNull();
+        assertThat(ana.detect("Reembolso - Compra de criptomoedas", false)).isNull();
+    }
+
+    @Test
+    void cardCreditAddedToTheAccountIsNotIncome() {
+        String added = "Valor adicionado na conta por cartão de crédito - Valor adicionado para Pix no Crédito";
+        assertThat(ana.detect(added, false)).isEqualTo(Reason.CARD_CREDIT);
+        assertThat(ana.detect(added, true)).isNull();
+        assertThat(ana.detect("Pagamento de fatura do cartão de crédito", true)).isNull();
+        assertThat(ana.detect("Estorno cartão de crédito", false)).isNull();
+    }
+
+    @Test
     void transfersWithTheWholeNameAreOwnMoney() {
         assertThat(ana.detect("Transferência enviada pelo Pix - ANA MARIA DE SOUZA - •••.123.456-•• - Banco X", true))
                 .isEqualTo(Reason.OWN_TRANSFER);
