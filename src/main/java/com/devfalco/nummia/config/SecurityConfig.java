@@ -112,7 +112,7 @@ public class SecurityConfig {
         config.setAllowedOrigins(properties.cors().allowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", TurnstileFilter.HEADER));
-        config.setMaxAge(3600L);
+        config.setMaxAge(7200L); // o máximo que o Chrome aceita
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);
         return source;

@@ -121,6 +121,18 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
             where t.userId = :userId and t.account.id = :accountId and t.date between :from and :to""")
     BigDecimal invoiceTotal(UUID userId, UUID accountId, LocalDate from, LocalDate to);
 
+    /** Como {@link #invoiceTotal}, por dia e para todos os cartões de uma vez: [conta, data, total]. */
+    @Query("""
+            select t.account.id, t.date, sum(case
+                when t.type = com.devfalco.nummia.transaction.TransactionType.EXPENSE then t.amount
+                when t.type = com.devfalco.nummia.transaction.TransactionType.INCOME then -t.amount
+                else 0 end)
+            from Transaction t
+            where t.userId = :userId and t.date >= :from
+              and t.account.type = com.devfalco.nummia.account.AccountType.CREDIT_CARD
+            group by t.account.id, t.date""")
+    List<Object[]> cardTotalsByDay(UUID userId, LocalDate from);
+
     @EntityGraph(attributePaths = {"category"})
     @Query("""
             select t from Transaction t
