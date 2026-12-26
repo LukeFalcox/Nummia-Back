@@ -29,7 +29,7 @@ class LocalAiClientTest {
         var comparison = new PeriodComparison(m, m.minusMonths(1), BigDecimal.ZERO, BigDecimal.ZERO,
                 new BigDecimal("1000.00"), new BigDecimal("800.00"), new BigDecimal("25.00"), List.of());
         return new FinancialContext(LocalDate.of(2026, 11, 26), "BRL", summary, comparison,
-                List.of(), List.of(), List.of(), List.of(), List.of());
+                List.of(), List.of(), List.of(), List.of(), List.of(), null);
     }
 
     private String ask(String question) {

@@ -93,7 +93,7 @@ Princípios do planejamento aplicados:
 
 - **Isolamento por usuário:** toda consulta é filtrada pelo `sub` do JWT; acessar dados de outro usuário retorna `404`.
 - **Cálculos no Back-End, interpretação na IA:** saldos, comparações, anomalias e recomendações são calculados em `AnalysisService`. A IA recebe apenas o resultado.
-- **IA sem acesso ao banco e somente leitura:** o assistente não cria, altera nem exclui dados financeiros.
+- **IA sem acesso ao banco e somente leitura:** o assistente não cria, altera nem exclui dados financeiros. Ele só guarda a conversa e a divisão da carteira que a pessoa escolhe.
 - **Minimização de dados (LGPD):** o contexto enviado à IA não contém nome nem e-mail; `GET /api/assistant/context` mostra exatamente o que é compartilhado. `DELETE /api/users/me` apaga a conta e todos os dados.
 - **Segurança:** BCrypt, refresh tokens opacos armazenados como hash SHA-256 com rotação e detecção de reuso, validação de entrada, erros padronizados (RFC 7807 `ProblemDetail`), segredos apenas por variável de ambiente.
 
@@ -142,12 +142,13 @@ A cada mensagem, o Back-End faz `POST` no webhook configurado com:
     "today": "2026-11-26", "currency": "BRL",
     "summary": { "income": 5000.00, "expense": 450.00, "expensesByCategory": [ ... ] },
     "comparison": { ... }, "accounts": [ ... ], "budgets": [ ... ], "goals": [ ... ],
-    "anomalies": [ ... ], "recommendations": [ ... ]
+    "anomalies": [ ... ], "recommendations": [ ... ],
+    "investments": { "total": 10000.00, "hasTarget": true, "shares": [ ... ], "largest": { ... } }
   }
 }
 ```
 
-Resposta esperada: `{"reply": "texto", "suggestions": ["..."]}` (também aceita `{"output": "..."}`, padrão do AI Agent do n8n). Se o webhook não estiver configurado ou falhar, o **assistente local por regras** responde (saldo, gastos, receitas, orçamentos, metas, comparação e dicas). Header `Authorization: Bearer $AI_API_KEY` é enviado quando configurado.
+Resposta esperada: `{"reply": "texto", "suggestions": ["..."]}` (também aceita `{"output": "..."}`, padrão do AI Agent do n8n). Se o webhook não estiver configurado ou falhar, o **assistente local por regras** responde (saldo, gastos, receitas, orçamentos, metas, comparação, dicas e investimentos). Em investimentos, ele explica os assuntos no modo normal e no fácil, mostra a divisão da carteira e calcula o aporte pela divisão que a própria pessoa escolheu; não indica ativo nem divisão (Resolução CVM 19). Header `Authorization: Bearer $AI_API_KEY` é enviado quando configurado.
 
 ### Eventos para automação (`AUTOMATION_WEBHOOK_URL`)
 
