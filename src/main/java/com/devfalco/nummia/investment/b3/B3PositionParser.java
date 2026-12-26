@@ -179,7 +179,7 @@ public final class B3PositionParser {
         }
     }
 
-    private static String cell(List<String> row, int idx) {
+    static String cell(List<String> row, int idx) {
         return idx < 0 || idx >= row.size() || row.get(idx) == null ? "" : row.get(idx).trim();
     }
 
@@ -226,7 +226,7 @@ public final class B3PositionParser {
         return s == null || s.isBlank() ? null : s;
     }
 
-    private static String truncate(String s, int max) {
+    static String truncate(String s, int max) {
         return s == null || s.length() <= max ? s : s.substring(0, max);
     }
 }

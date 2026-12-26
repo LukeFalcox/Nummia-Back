@@ -59,4 +59,12 @@ public class Goal extends BaseEntity {
     /** Próximo aporte automático. */
     @Column(name = "next_auto_date")
     private LocalDate nextAutoDate;
+
+    /** O valor guardado acompanha o total da aba Investimentos (sem aportes à mão). */
+    @Column(name = "linked_to_investments", nullable = false)
+    private boolean linkedToInvestments;
+
+    /** Renda passiva desejada por mês (só em metas ligadas aos investimentos). */
+    @Column(name = "passive_income_target", precision = 15, scale = 2)
+    private BigDecimal passiveIncomeTarget;
 }
