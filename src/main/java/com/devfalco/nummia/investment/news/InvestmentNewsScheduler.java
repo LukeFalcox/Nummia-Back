@@ -20,12 +20,12 @@ public class InvestmentNewsScheduler {
     private static final ZoneId BRAZIL = ZoneId.of("America/Sao_Paulo");
     static final Duration REFRESH_EVERY = Duration.ofHours(1);
 
-    private final GdeltClient client;
+    private final NewsFeedClient client;
     private final InvestmentNewsService service;
     private final NummiaProperties properties;
     private Instant lastSuccess = Instant.EPOCH;
 
-    /** Busca de hora em hora. Como o índice recusa parte dos pedidos, tenta a cada 15 min até conseguir. */
+    /** Busca de hora em hora. Se nenhum feed responder, tenta de novo a cada 15 min. */
     @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT15M")
     public void refresh() {
         if (!properties.news().enabled() || lastSuccess.plus(REFRESH_EVERY).isAfter(Instant.now())) return;

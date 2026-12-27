@@ -51,15 +51,15 @@ public class InvestmentNewsService {
 
     /** Guarda o que é novo, de veículo conhecido e com título sobre investimentos. Devolve quantas entraram. */
     @Transactional
-    public int save(List<GdeltClient.Article> articles) {
+    public int save(List<NewsFeedClient.Article> articles) {
         Instant now = Instant.now();
         int saved = 0;
-        for (GdeltClient.Article a : articles) {
-            String title = cleanTitle(a.title());
+        for (NewsFeedClient.Article a : articles) {
+            String title = a.title();
             var source = NewsOutlet.nameOf(a.url());
             var topic = NewsTopic.of(title);
             if (source.isEmpty() || topic.isEmpty() || a.url().length() > InvestmentNews.MAX_URL
-                    || title.length() > InvestmentNews.MAX_TITLE || a.seenAt().isBefore(now.minus(KEEP))
+                    || title.length() > InvestmentNews.MAX_TITLE || a.publishedAt().isBefore(now.minus(KEEP))
                     || repository.existsByUrlOrTitle(a.url(), title)) {
                 continue;
             }
@@ -68,23 +68,12 @@ public class InvestmentNewsService {
             n.setTitle(title);
             n.setSource(source.get());
             n.setTopic(topic.get());
-            n.setPublishedAt(a.seenAt().isAfter(now) ? now : a.seenAt());
+            n.setPublishedAt(a.publishedAt().isAfter(now) ? now : a.publishedAt());
             repository.save(n);
             saved++;
         }
         repository.deleteOlderThan(now.minus(KEEP));
         return saved;
-    }
-
-    /** O índice separa a pontuação com espaços: "Fundos imobiliários : veja" e "R $ 10". */
-    static String cleanTitle(String title) {
-        return title.replaceAll("\\s+", " ")
-                .replaceAll(" ([,.;:!?%)])", "$1")
-                .replace("( ", "(")
-                .replace("IPCA +", "IPCA+")
-                .replaceAll("R ?\\$ ?(?=\\d)", "R\\$ ")
-                .replaceAll("(\\d), (?=\\d)", "$1,")
-                .trim();
     }
 
     /**

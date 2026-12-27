@@ -45,8 +45,8 @@ class InvestmentNewsIntegrationTest extends IntegrationTest {
         when(push.send(any(), any(), any())).thenReturn(PushClient.Result.SENT);
     }
 
-    private static GdeltClient.Article article(String url, String title, int hoursAgo) {
-        return new GdeltClient.Article(url, title, Instant.now().minus(Duration.ofHours(hoursAgo)));
+    private static NewsFeedClient.Article article(String url, String title, int hoursAgo) {
+        return new NewsFeedClient.Article(url, title, Instant.now().minus(Duration.ofHours(hoursAgo)));
     }
 
     private UUID userId(String token) throws Exception {
@@ -69,15 +69,15 @@ class InvestmentNewsIntegrationTest extends IntegrationTest {
     @Test
     void keepsOnlyKnownOutletsAndInvestmentHeadlinesOnce() throws Exception {
         var articles = List.of(
-                article("https://www.infomoney.com.br/fii", "Fundos imobiliários : IFIX sobe 1 , 2 %", 1),
-                article("https://valorinveste.globo.com/td", "Tesouro Direto paga mais", 2),
+                article("https://www.infomoney.com.br/fii", "Fundos imobiliários: IFIX sobe 1,2%", 1),
+                article("https://agenciabrasil.ebc.com.br/td", "Tesouro Direto paga mais", 2),
                 // Mesma matéria em outro endereço, site desconhecido, assunto alheio e link que não é da web.
-                article("https://exame.com/td", "Tesouro Direto paga mais", 2),
+                article("https://www.infomoney.com.br/td", "Tesouro Direto paga mais", 2),
                 article("https://ganhe-dinheiro.example/fii", "Este FII vai triplicar", 1),
                 article("https://infomoney.com.br.example.com/x", "Este FII vai triplicar", 1),
                 article("https://www.infomoney.com.br/bolsa", "Bolsa Família tem novo calendário", 1),
                 article("javascript:alert(1)//infomoney.com.br", "FIIs em alta", 1),
-                article("https://exame.com/velha", "FIIs de dois meses atrás", 24 * 60));
+                article("https://www.infomoney.com.br/velha", "FIIs de dois meses atrás", 24 * 60));
         assertThat(service.save(articles)).isEqualTo(2);
         assertThat(service.save(articles)).isZero();
 
@@ -88,7 +88,7 @@ class InvestmentNewsIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.content[0].source").value("InfoMoney"));
         getJson(token, "/api/investments/news?topic=TREASURY")
                 .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].source").value("Valor Investe"));
+                .andExpect(jsonPath("$.content[0].source").value("Agência Brasil"));
         getJson(null, "/api/investments/news").andExpect(status().isUnauthorized());
     }
 
@@ -107,8 +107,8 @@ class InvestmentNewsIntegrationTest extends IntegrationTest {
         getJson(reader, "/api/notifications").andExpect(jsonPath("$.content.length()").value(0));
 
         service.save(List.of(
-                article("https://exame.com/a", "Ibovespa fecha em alta", 1),
-                article("https://exame.com/b", "FIIs que pagam hoje", 5)));
+                article("https://www.infomoney.com.br/a", "Ibovespa fecha em alta", 1),
+                article("https://www.infomoney.com.br/b", "FIIs que pagam hoje", 5)));
         service.sendDigest(day);
         service.sendDigest(day);
 
@@ -116,7 +116,7 @@ class InvestmentNewsIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].type").value("INVESTMENT_NEWS"))
                 .andExpect(jsonPath("$.content[0].message").value(
-                        containsString("FIIs que pagam hoje (Exame) • Ibovespa fecha em alta (Exame)")));
+                        containsString("FIIs que pagam hoje (InfoMoney) • Ibovespa fecha em alta (InfoMoney)")));
         getJson(other, "/api/notifications").andExpect(jsonPath("$.content.length()").value(0));
         verify(push, timeout(5000)).send(eq(readerDevice), any(), any());
         verify(push, after(300).never()).send(eq(otherDevice), any(), any());
@@ -135,7 +135,7 @@ class InvestmentNewsIntegrationTest extends IntegrationTest {
         URI memberDevice = subscribe(member);
         enableAlerts(member);
 
-        service.save(List.of(article("https://exame.com/c", "Copom mantém a Selic", 1)));
+        service.save(List.of(article("https://www.infomoney.com.br/c", "Copom mantém a Selic", 1)));
         service.sendDigest(LocalDate.now());
 
         verify(push, timeout(5000)).send(eq(memberDevice), any(), any());

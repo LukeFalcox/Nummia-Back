@@ -36,7 +36,7 @@ public class InvestmentNews extends BaseEntity {
     @Column(nullable = false, length = 20)
     private NewsTopic topic;
 
-    /** Quando o índice encontrou a matéria, em geral minutos depois da publicação. */
+    /** Data de publicação informada pelo veículo. */
     @Column(name = "published_at", nullable = false)
     private Instant publishedAt;
 }

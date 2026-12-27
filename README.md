@@ -66,7 +66,7 @@ SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
 | `PREMIUM_TRIAL_DAYS` | Dias de Premium grátis no cadastro, sem cartão | `14` (0 = sem teste) |
 | `FREE_MAX_HOUSEHOLD_PEOPLE` | Pessoas na conta família no plano Grátis, contando o dono | `2` (0 ou 1 = só Premium) |
 | `FREE_MAX_OPEN_FINANCE_CONNECTIONS` | Instituições conectadas no plano Grátis | `0` (só Premium) |
-| `INVESTMENT_NEWS_ENABLED` | Busca as notícias de investimentos (GDELT, sem chave) e envia o aviso diário | `true` |
+| `INVESTMENT_NEWS_ENABLED` | Busca as notícias de investimentos (RSS do InfoMoney e da Agência Brasil, sem chave) e envia o aviso diário | `true` |
 | `WHATSAPP_NUMBER`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | Lançar gastos pelo WhatsApp ([passo a passo](docs/WHATSAPP.md)) | vazio = desligado |
 | `WHATSAPP_MAX_REPLIES_PER_MONTH`, `WHATSAPP_MAX_REPLIES_PER_USER` | Teto mensal de respostas no WhatsApp, total e por pessoa | `900` / `100` |
 

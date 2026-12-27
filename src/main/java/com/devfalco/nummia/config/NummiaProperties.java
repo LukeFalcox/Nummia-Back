@@ -6,6 +6,7 @@ import org.springframework.validation.annotation.Validated;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Duration;
@@ -35,11 +36,12 @@ public record NummiaProperties(
 ) {
 
     /**
-     * Notícias de investimentos, do índice aberto do GDELT Project.
+     * Notícias de investimentos, dos feeds RSS dos veículos.
      *
      * @param enabled busca as notícias e envia o aviso diário; desligado, a aba mostra o que já tem
+     * @param feeds   endereços dos feeds; o veículo precisa estar em NewsOutlet
      */
-    public record News(boolean enabled, @NotBlank String baseUrl) {
+    public record News(boolean enabled, @NotEmpty List<@NotBlank String> feeds) {
     }
 
     /**

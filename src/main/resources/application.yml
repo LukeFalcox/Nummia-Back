@@ -173,6 +173,13 @@ nummia:
     max-replies-per-user-per-month: ${WHATSAPP_MAX_REPLIES_PER_USER:100}
 
   news:
-    # Notícias da aba Investimentos (GDELT Project, sem chave e sem custo). false = não busca nem avisa.
+    # Notícias da aba Investimentos (RSS dos veículos, sem chave e sem custo). false = não busca nem avisa.
     enabled: ${INVESTMENT_NEWS_ENABLED:true}
-    base-url: ${INVESTMENT_NEWS_BASE_URL:https://api.gdeltproject.org/api/v2/doc/doc}
+    feeds:
+      - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/fundos-imobiliarios/feed/
+      - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/tesouro-direto/feed/
+      - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/renda-fixa/feed/
+      - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/dividendos/feed/
+      - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/ibovespa/feed/
+      - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/selic/feed/
+      - ${INVESTMENT_NEWS_AGENCIA_BRASIL_URL:https://agenciabrasil.ebc.com.br}/rss/economia/feed.xml
