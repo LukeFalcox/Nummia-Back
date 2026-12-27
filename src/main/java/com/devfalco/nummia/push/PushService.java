@@ -4,6 +4,8 @@ import com.devfalco.nummia.common.exception.BusinessException;
 import com.devfalco.nummia.household.HouseholdMember;
 import com.devfalco.nummia.household.HouseholdMemberRepository;
 import com.devfalco.nummia.notification.NotificationCreatedEvent;
+import com.devfalco.nummia.notification.NotificationType;
+import com.devfalco.nummia.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -33,6 +35,7 @@ public class PushService {
 
     private final PushSubscriptionRepository subscriptions;
     private final HouseholdMemberRepository members;
+    private final UserRepository users;
     private final VapidKeys keys;
     private final PushClient client;
     private final JsonMapper json;
@@ -81,6 +84,10 @@ public class PushService {
             List<UUID> people = new ArrayList<>(List.of(event.userId()));
             members.findByOwnerIdOrderByCreatedAt(event.userId()).stream()
                     .map(HouseholdMember::getMemberId).forEach(people::add);
+            // Notícia é escolha de cada um, mesmo na conta família.
+            if (NotificationType.INVESTMENT_NEWS.name().equals(event.type())) {
+                people.retainAll(users.findIdsWithNewsAlerts());
+            }
             deliver(people, new PushMessage(event.title(), event.message(), urlFor(event.type()),
                     event.notificationId().toString()));
         } catch (RuntimeException e) {
@@ -131,6 +138,7 @@ public class PushService {
             case "RECURRING_EXPENSE", "RECURRING_CREATED" -> "/movimentacoes";
             case "MONTHLY_SUMMARY" -> "/relatorios";
             case "B3_IMPORT_REMINDER" -> "/investimentos?importar=b3";
+            case "INVESTMENT_NEWS" -> "/investimentos?aba=noticias";
             default -> "/dashboard";
         };
     }

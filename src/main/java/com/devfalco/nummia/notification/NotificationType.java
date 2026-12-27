@@ -11,5 +11,6 @@ public enum NotificationType {
     GOAL_AUTO_CONTRIBUTION,
     MONTHLY_SUMMARY,
     B3_IMPORT_REMINDER,
+    INVESTMENT_NEWS,
     INSIGHT
 }

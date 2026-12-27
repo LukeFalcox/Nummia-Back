@@ -25,17 +25,21 @@ public class NotificationService {
     private final AutomationEventPublisher automation;
     private final ApplicationEventPublisher events;
 
+    /** {@code userId} é o dono do sino; {@code readerId}, quem está lendo (outra pessoa, na conta família). */
     @Transactional(readOnly = true)
-    public PageResponse<NotificationResponse> list(UUID userId, boolean unreadOnly, Pageable pageable) {
-        var page = unreadOnly
-                ? repository.findByUserIdAndReadFalseOrderByCreatedAtDesc(userId, pageable)
-                : repository.findByUserIdOrderByCreatedAtDesc(userId, pageable);
-        return PageResponse.of(page, NotificationResponse::from);
+    public PageResponse<NotificationResponse> list(UUID userId, UUID readerId, boolean unreadOnly,
+                                                   Pageable pageable) {
+        return PageResponse.of(repository.findVisible(userId, unreadOnly, wantsNews(readerId), pageable),
+                NotificationResponse::from);
     }
 
     @Transactional(readOnly = true)
-    public long unreadCount(UUID userId) {
-        return repository.countByUserIdAndReadFalse(userId);
+    public long unreadCount(UUID userId, UUID readerId) {
+        return repository.countUnread(userId, wantsNews(readerId));
+    }
+
+    private boolean wantsNews(UUID readerId) {
+        return users.findById(readerId).map(u -> u.isNewsAlertsEnabled()).orElse(false);
     }
 
     @Transactional

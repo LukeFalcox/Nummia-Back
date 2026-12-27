@@ -33,13 +33,14 @@ public class NotificationController {
     public PageResponse<NotificationResponse> list(@RequestParam(defaultValue = "false") boolean unreadOnly,
                                                    @RequestParam(defaultValue = "0") int page,
                                                    @RequestParam(defaultValue = "20") int size) {
-        return service.list(currentUser.dataOwnerId(), unreadOnly, PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100)));
+        return service.list(currentUser.dataOwnerId(), currentUser.id(), unreadOnly,
+                PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100)));
     }
 
     @Operation(summary = "Quantidade de notificações não lidas")
     @GetMapping("/unread-count")
     public Map<String, Long> unreadCount() {
-        return Map.of("count", service.unreadCount(currentUser.dataOwnerId()));
+        return Map.of("count", service.unreadCount(currentUser.dataOwnerId(), currentUser.id()));
     }
 
     @PatchMapping("/{id}/read")

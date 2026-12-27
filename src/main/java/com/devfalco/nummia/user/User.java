@@ -42,6 +42,10 @@ public class User extends BaseEntity {
     @Column(name = "notifications_enabled", nullable = false)
     private boolean notificationsEnabled = true;
 
+    /** Aviso diário com as notícias de investimentos. Só quem ativa recebe. */
+    @Column(name = "news_alerts_enabled", nullable = false)
+    private boolean newsAlertsEnabled;
+
     @Column(name = "two_factor_enabled", nullable = false)
     private boolean twoFactorEnabled;
 

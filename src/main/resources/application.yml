@@ -171,3 +171,8 @@ nummia:
     # A Meta dá 1.000 respostas grátis por mês. Depois do teto o gasto continua entrando, sem resposta.
     max-replies-per-month: ${WHATSAPP_MAX_REPLIES_PER_MONTH:900}
     max-replies-per-user-per-month: ${WHATSAPP_MAX_REPLIES_PER_USER:100}
+
+  news:
+    # Notícias da aba Investimentos (GDELT Project, sem chave e sem custo). false = não busca nem avisa.
+    enabled: ${INVESTMENT_NEWS_ENABLED:true}
+    base-url: ${INVESTMENT_NEWS_BASE_URL:https://api.gdeltproject.org/api/v2/doc/doc}

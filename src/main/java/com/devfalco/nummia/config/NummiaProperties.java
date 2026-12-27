@@ -30,8 +30,17 @@ public record NummiaProperties(
         @Valid @NotNull TwoFactor twoFactor,
         @Valid @NotNull Billing billing,
         @Valid @NotNull OpenFinance openFinance,
-        @Valid @NotNull Whatsapp whatsapp
+        @Valid @NotNull Whatsapp whatsapp,
+        @Valid @NotNull News news
 ) {
+
+    /**
+     * Notícias de investimentos, do índice aberto do GDELT Project.
+     *
+     * @param enabled busca as notícias e envia o aviso diário; desligado, a aba mostra o que já tem
+     */
+    public record News(boolean enabled, @NotBlank String baseUrl) {
+    }
 
     /**
      * Lançar gastos pelo WhatsApp (Cloud API da Meta). Sem as credenciais, o recurso fica desligado:

@@ -17,6 +17,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("select u.id from User u where u.notificationsEnabled = true")
     List<UUID> findIdsWithNotificationsEnabled();
 
+    @Query("select u.id from User u where u.newsAlertsEnabled = true")
+    List<UUID> findIdsWithNewsAlerts();
+
     /**
      * Quem se cadastrou no período, aceita notificações, nunca lançou nada (nem na conta de
      * outra pessoa, pela conta família) e ainda não tem {@code sentAction} na auditoria.
