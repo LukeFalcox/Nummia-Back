@@ -6,6 +6,7 @@ import org.springframework.validation.annotation.Validated;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.time.Duration;
@@ -30,8 +31,18 @@ public record NummiaProperties(
         @Valid @NotNull TwoFactor twoFactor,
         @Valid @NotNull Billing billing,
         @Valid @NotNull OpenFinance openFinance,
-        @Valid @NotNull Whatsapp whatsapp
+        @Valid @NotNull Whatsapp whatsapp,
+        @Valid @NotNull News news
 ) {
+
+    /**
+     * Notícias de investimentos, dos feeds RSS dos veículos.
+     *
+     * @param enabled busca as notícias e envia o aviso diário; desligado, a aba mostra o que já tem
+     * @param feeds   endereços dos feeds; o veículo precisa estar em NewsOutlet
+     */
+    public record News(boolean enabled, @NotEmpty List<@NotBlank String> feeds) {
+    }
 
     /**
      * Lançar gastos pelo WhatsApp (Cloud API da Meta). Sem as credenciais, o recurso fica desligado:

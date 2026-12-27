@@ -39,6 +39,6 @@ public class DashboardService {
                 budgets.list(userId, m),
                 goals.list(userId, GoalStatus.ACTIVE),
                 transactions.recent(userId, 5, who),
-                notifications.unreadCount(userId));
+                notifications.unreadCount(userId, userId));
     }
 }

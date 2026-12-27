@@ -171,3 +171,15 @@ nummia:
     # A Meta dá 1.000 respostas grátis por mês. Depois do teto o gasto continua entrando, sem resposta.
     max-replies-per-month: ${WHATSAPP_MAX_REPLIES_PER_MONTH:900}
     max-replies-per-user-per-month: ${WHATSAPP_MAX_REPLIES_PER_USER:100}
+
+  news:
+    # Notícias da aba Investimentos (RSS dos veículos, sem chave e sem custo). false = não busca nem avisa.
+    enabled: ${INVESTMENT_NEWS_ENABLED:true}
+    feeds:
+      - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/fundos-imobiliarios/feed/
+      - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/tesouro-direto/feed/
+      - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/renda-fixa/feed/
+      - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/dividendos/feed/
+      - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/ibovespa/feed/
+      - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/selic/feed/
+      - ${INVESTMENT_NEWS_AGENCIA_BRASIL_URL:https://agenciabrasil.ebc.com.br}/rss/economia/feed.xml

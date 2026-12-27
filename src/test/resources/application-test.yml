@@ -7,6 +7,9 @@ spring:
     enabled: true
 
 nummia:
+  news:
+    # Os testes não saem para a internet.
+    enabled: false
   jwt:
     secret: test-secret-test-secret-test-secret-0123456789
   cors:
