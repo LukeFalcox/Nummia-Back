@@ -53,6 +53,17 @@ public class TransactionService {
     /** CSV com as movimentações do filtro (todas, se não houver filtro), da mais antiga para a mais recente. */
     @Transactional
     public byte[] exportCsv(UUID userId, TransactionFilter filter) {
+        return TransactionCsvExporter.export(findForExport(userId, filter), people.names(userId));
+    }
+
+    /** O mesmo que {@link #exportCsv}, em planilha .xlsx formatada. */
+    @Transactional
+    public byte[] exportXlsx(UUID userId, TransactionFilter filter) {
+        return TransactionXlsxExporter.export(findForExport(userId, filter), people.names(userId), filter,
+                java.time.LocalDate.now());
+    }
+
+    private List<Transaction> findForExport(UUID userId, TransactionFilter filter) {
         if (filter.from() != null && filter.to() != null && filter.from().isAfter(filter.to())) {
             throw new BusinessException("A data inicial deve ser anterior à data final.");
         }
@@ -61,7 +72,7 @@ public class TransactionService {
         List<Transaction> list = repository.findAll(TransactionSpecifications.matching(userId, filter), pageable)
                 .getContent();
         audit.log(userId, "TRANSACTIONS_EXPORTED", "Transaction", null, list.size() + " movimentações");
-        return TransactionCsvExporter.export(list, people.names(userId));
+        return list;
     }
 
     @Transactional(readOnly = true)

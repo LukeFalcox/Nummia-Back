@@ -74,13 +74,35 @@ public class TransactionController {
             @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "ALL") PersonFilter person) {
         var filter = new TransactionFilter(from, to, type, accountId, categoryId, null, null, null, search, person);
-        byte[] csv = service.exportCsv(currentUser.dataOwnerId(), filter);
-        String name = "nummia-movimentacoes-" + LocalDate.now() + ".csv";
+        return download(service.exportCsv(currentUser.dataOwnerId(), filter), "csv",
+                new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8));
+    }
+
+    @Operation(summary = "Exporta as movimentações (com os mesmos filtros da listagem) em planilha .xlsx formatada")
+    @GetMapping(value = "/export/xlsx", produces = XLSX)
+    public org.springframework.http.ResponseEntity<byte[]> exportXlsx(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) TransactionType type,
+            @RequestParam(required = false) UUID accountId,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "ALL") PersonFilter person) {
+        var filter = new TransactionFilter(from, to, type, accountId, categoryId, null, null, null, search, person);
+        return download(service.exportXlsx(currentUser.dataOwnerId(), filter), "xlsx",
+                org.springframework.http.MediaType.parseMediaType(XLSX));
+    }
+
+    private static final String XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+
+    private static org.springframework.http.ResponseEntity<byte[]> download(
+            byte[] file, String extension, org.springframework.http.MediaType type) {
+        String name = "nummia-movimentacoes-" + LocalDate.now() + "." + extension;
         return org.springframework.http.ResponseEntity.ok()
                 .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
                         org.springframework.http.ContentDisposition.attachment().filename(name).build().toString())
-                .contentType(new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
-                .body(csv);
+                .contentType(type)
+                .body(file);
     }
 
     @Operation(summary = "Receitas e despesas que parecem dinheiro da própria pessoa (aplicação, resgate, transferência para si)")

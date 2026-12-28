@@ -132,7 +132,7 @@ Dicas para o formulário:
 Contas, contas a pagar e movimentações têm `personId`: a pessoa a quem pertencem, ou ausente quando são da casa (dos dois). É diferente de `createdBy`, que é só quem lançou.
 
 - **Gravar:** mande `person` com o id da pessoa ou `"SHARED"` (da casa). Sem o campo, fica com quem está criando; numa edição, não muda.
-- **Filtrar:** `?person=<id>` ou `?person=SHARED` em `/transactions` (e `/export`), `/accounts`, `/bills`, `/dashboard` e `/analysis/summary`, `/evolution`, `/comparison` e `/anomalies`. Sem o parâmetro, vem tudo.
+- **Filtrar:** `?person=<id>` ou `?person=SHARED` em `/transactions` (e `/export`, `/export/xlsx`), `/accounts`, `/bills`, `/dashboard` e `/analysis/summary`, `/evolution`, `/comparison` e `/anomalies`. Sem o parâmetro, vem tudo.
 - **Herda:** pagar uma conta, repetir um lançamento e gerar parcelas mantêm a pessoa. A importação usa a pessoa da conta escolhida.
 - No `/dashboard`, orçamentos e metas são sempre da casa toda.
 
