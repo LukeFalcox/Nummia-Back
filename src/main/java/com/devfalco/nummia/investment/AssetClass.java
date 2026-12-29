@@ -32,7 +32,7 @@ public enum AssetClass {
     }
 
     /** Classe de um investimento da carteira. Nunca devolve {@link #VARIABLE}. */
-    static AssetClass of(Investment i) {
+    public static AssetClass of(Investment i) {
         String subtype = i.getSubtype() == null ? "" : i.getSubtype();
         if (subtype.equals("REAL_ESTATE_FUND")) return REAL_ESTATE;
         return switch (i.getType()) {

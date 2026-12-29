@@ -32,7 +32,8 @@ public record NummiaProperties(
         @Valid @NotNull Billing billing,
         @Valid @NotNull OpenFinance openFinance,
         @Valid @NotNull Whatsapp whatsapp,
-        @Valid @NotNull News news
+        @Valid @NotNull News news,
+        @Valid @NotNull Youtube youtube
 ) {
 
     /**
@@ -40,8 +41,16 @@ public record NummiaProperties(
      *
      * @param enabled busca as notícias e envia o aviso diário; desligado, a aba mostra o que já tem
      * @param feeds   endereços dos feeds; o veículo precisa estar em NewsOutlet
+     * @param tickerFeed feed de um código de negociação, com {ticker} no lugar do código
      */
-    public record News(boolean enabled, @NotEmpty List<@NotBlank String> feeds) {
+    public record News(boolean enabled, @NotEmpty List<@NotBlank String> feeds, @NotBlank String tickerFeed) {
+    }
+
+    /**
+     * Últimos vídeos dos canais de investimento (YouTube Data API v3, grátis). Sem a chave, a parte
+     * de vídeos não aparece no app.
+     */
+    public record Youtube(@NotNull String apiKey, @NotBlank String baseUrl) {
     }
 
     /**

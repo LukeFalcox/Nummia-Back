@@ -21,6 +21,7 @@ import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -44,9 +45,11 @@ public class NewsFeedClient {
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
             .followRedirects(HttpClient.Redirect.NORMAL).build();
     private final List<String> feeds;
+    private final String tickerFeed;
 
     public NewsFeedClient(NummiaProperties properties) {
         this.feeds = properties.news().feeds();
+        this.tickerFeed = properties.news().tickerFeed();
     }
 
     /** Junta todos os feeds. Um feed fora do ar não atrapalha os outros; só falha se nenhum responder. */
@@ -63,6 +66,11 @@ public class NewsFeedClient {
         }
         if (failures == feeds.size()) throw new IOException("nenhum feed respondeu");
         return result;
+    }
+
+    /** Notícias marcadas pelo veículo com um código de negociação. Código sem página responde 404. */
+    public List<Article> ofTicker(String ticker) throws IOException {
+        return parse(fetch(tickerFeed.replace("{ticker}", ticker.toLowerCase(Locale.ROOT))));
     }
 
     private byte[] fetch(String feed) throws IOException {

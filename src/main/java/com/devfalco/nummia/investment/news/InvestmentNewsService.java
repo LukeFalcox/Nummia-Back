@@ -3,11 +3,14 @@ package com.devfalco.nummia.investment.news;
 import com.devfalco.nummia.common.exception.NotFoundException;
 import com.devfalco.nummia.common.web.PageResponse;
 import com.devfalco.nummia.household.HouseholdMemberRepository;
+import com.devfalco.nummia.investment.InvestmentRepository;
 import com.devfalco.nummia.notification.NotificationService;
 import com.devfalco.nummia.notification.NotificationType;
 import com.devfalco.nummia.notification.Severity;
 import com.devfalco.nummia.user.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,6 +19,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -26,17 +30,32 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class InvestmentNewsService {
 
-    static final Duration KEEP = Duration.ofDays(30);
+    static final Duration KEEP = Duration.ofDays(90);
     static final int DIGEST_HEADLINES = 3;
 
     private final InvestmentNewsRepository repository;
+    private final InvestmentRepository investments;
     private final UserRepository users;
     private final HouseholdMemberRepository members;
     private final NotificationService notifications;
 
     @Transactional(readOnly = true)
-    public PageResponse<InvestmentNewsResponse> list(NewsTopic topic, Pageable pageable) {
-        return PageResponse.of(repository.findLatest(topic, pageable), InvestmentNewsResponse::from);
+    public PageResponse<InvestmentNewsResponse> list(UUID ownerId, NewsTopic topic, boolean mine, Pageable pageable) {
+        Holdings holdings = Holdings.of(investments.findByUserIdOrderByBalanceDesc(ownerId));
+        Page<InvestmentNews> page;
+        if (mine) {
+            // O filtro lê o título, então é feito aqui; são só as notícias dos últimos KEEP.
+            List<InvestmentNews> all = repository.findAllLatest(topic).stream()
+                    .filter(n -> holdings.cover(n.getTopic(), n.getTitle()))
+                    // Primeiro o que cita um ativo da pessoa; a ordem por data continua em cada grupo.
+                    .sorted(Comparator.comparing(n -> holdings.citedIn(n.getTitle()).isEmpty())).toList();
+            int from = (int) Math.min(pageable.getOffset(), all.size());
+            page = new PageImpl<>(all.subList(from, Math.min(from + pageable.getPageSize(), all.size())),
+                    pageable, all.size());
+        } else {
+            page = repository.findLatest(topic, pageable);
+        }
+        return PageResponse.of(page, n -> InvestmentNewsResponse.from(n, holdings));
     }
 
     @Transactional(readOnly = true)

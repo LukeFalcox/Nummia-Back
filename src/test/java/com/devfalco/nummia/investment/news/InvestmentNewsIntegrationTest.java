@@ -2,6 +2,7 @@ package com.devfalco.nummia.investment.news;
 
 import com.devfalco.nummia.household.HouseholdMember;
 import com.devfalco.nummia.household.HouseholdMemberRepository;
+import com.devfalco.nummia.investment.InvestmentRepository;
 import com.devfalco.nummia.push.PushClient;
 import com.devfalco.nummia.support.IntegrationTest;
 import com.jayway.jsonpath.JsonPath;
@@ -18,7 +19,9 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.empty;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.after;
@@ -38,6 +41,8 @@ class InvestmentNewsIntegrationTest extends IntegrationTest {
     private InvestmentNewsRepository repository;
     @Autowired
     private HouseholdMemberRepository members;
+    @Autowired
+    private InvestmentRepository investments;
 
     @BeforeEach
     void clean() {
@@ -77,7 +82,7 @@ class InvestmentNewsIntegrationTest extends IntegrationTest {
                 article("https://infomoney.com.br.example.com/x", "Este FII vai triplicar", 1),
                 article("https://www.infomoney.com.br/bolsa", "Bolsa Família tem novo calendário", 1),
                 article("javascript:alert(1)//infomoney.com.br", "FIIs em alta", 1),
-                article("https://www.infomoney.com.br/velha", "FIIs de dois meses atrás", 24 * 60));
+                article("https://www.infomoney.com.br/velha", "FIIs de quatro meses atrás", 24 * 120));
         assertThat(service.save(articles)).isEqualTo(2);
         assertThat(service.save(articles)).isZero();
 
@@ -90,6 +95,47 @@ class InvestmentNewsIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].source").value("Agência Brasil"));
         getJson(null, "/api/investments/news").andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void filtersByWhatThePersonHas() throws Exception {
+        service.save(List.of(
+                article("https://www.infomoney.com.br/1", "FII HGLG11 paga dividendos", 30),
+                article("https://www.infomoney.com.br/2", "FII RBVA11 compra imóvel", 2),
+                article("https://www.infomoney.com.br/3", "FIIs batem recorde", 3),
+                article("https://www.infomoney.com.br/4", "Ibovespa fecha em alta", 4)));
+        String token = registerUser();
+        getJson(token, "/api/investments/news?mine=true").andExpect(jsonPath("$.content.length()").value(0));
+
+        postJson(token, "/api/investments", """
+                {"name":"Pátria Log","type":"EQUITY","code":"HGLG11","balance":1000}""")
+                .andExpect(status().is2xxSuccessful());
+        getJson(token, "/api/investments/news?mine=true&size=1")
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.last").value(false))
+                .andExpect(jsonPath("$.content[0].cited[0]").value("HGLG11"));
+        getJson(token, "/api/investments/news?mine=true&size=1&page=1")
+                .andExpect(jsonPath("$.content[0].title").value("FIIs batem recorde"))
+                .andExpect(jsonPath("$.last").value(true));
+        getJson(token, "/api/investments/news?mine=true&topic=STOCKS").andExpect(jsonPath("$.content.length()").value(0));
+        getJson(token, "/api/investments/news").andExpect(jsonPath("$.content.length()").value(4));
+        assertThat(investments.findTradedNames()).contains("HGLG11 Pátria Log");
+    }
+
+    @Test
+    void eachPersonChoosesTheVideoChannels() throws Exception {
+        String token = registerUser();
+        String other = registerUser();
+        putJson(token, "/api/investments/news/videos/hidden", "{\"channels\":[\"SUNO\",\"PRIMO_RICO\"]}")
+                .andExpect(status().isOk());
+        getJson(token, "/api/investments/news/videos")
+                .andExpect(jsonPath("$.available").value(false))
+                .andExpect(jsonPath("$.channels[?(@.hidden == true)].id",
+                        containsInAnyOrder("SUNO", "PRIMO_RICO")));
+        getJson(other, "/api/investments/news/videos")
+                .andExpect(jsonPath("$.channels[?(@.hidden == true)]", empty()));
+        putJson(token, "/api/investments/news/videos/hidden", "{\"channels\":[\"OUTRO\"]}")
+                .andExpect(status().isBadRequest());
     }
 
     @Test

@@ -183,3 +183,11 @@ nummia:
       - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/ibovespa/feed/
       - ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/selic/feed/
       - ${INVESTMENT_NEWS_AGENCIA_BRASIL_URL:https://agenciabrasil.ebc.com.br}/rss/economia/feed.xml
+    # Feed de cada FII, ação ou ETF que alguém tem na carteira (um pedido por código por dia).
+    ticker-feed: ${INVESTMENT_NEWS_INFOMONEY_URL:https://www.infomoney.com.br}/tudo-sobre/{ticker}/feed/
+
+  youtube:
+    # Vídeos dos canais de investimento na aba Notícias. Sem a chave, os vídeos não aparecem.
+    # Como criar a chave: docs/YOUTUBE.md.
+    api-key: ${YOUTUBE_API_KEY:}
+    base-url: ${YOUTUBE_BASE_URL:https://www.googleapis.com/youtube/v3}

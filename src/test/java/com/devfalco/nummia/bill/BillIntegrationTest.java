@@ -29,7 +29,8 @@ class BillIntegrationTest extends IntegrationTest {
         String housing = categoryId(token, "EXPENSE", "Moradia");
         String salary = categoryId(token, "INCOME", "Salário");
         LocalDate today = LocalDate.now();
-        LocalDate due = YearMonth.now().atDay(Math.min(28, today.getDayOfMonth()));
+        // Vence hoje: um dia fixo do mês ficaria vencido nos dias 29, 30 e 31.
+        LocalDate due = today;
 
         String rent = createBill(token, "EXPENSE", housing, "Aluguel", "1500", due, true);
         createBill(token, "INCOME", salary, "Freela", "800", YearMonth.now().atEndOfMonth(), false);
