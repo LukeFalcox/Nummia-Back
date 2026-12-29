@@ -71,7 +71,7 @@ class InvestmentNewsTest {
 
     private static NewsFeedClient client(String... feeds) {
         NummiaProperties properties = mock(NummiaProperties.class);
-        when(properties.news()).thenReturn(new NummiaProperties.News(true, List.of(feeds)));
+        when(properties.news()).thenReturn(new NummiaProperties.News(true, List.of(feeds), feeds[0]));
         return new NewsFeedClient(properties);
     }
 

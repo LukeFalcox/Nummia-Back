@@ -15,6 +15,9 @@ public interface InvestmentNewsRepository extends JpaRepository<InvestmentNews, 
     @Query("select n from InvestmentNews n where :topic is null or n.topic = :topic order by n.publishedAt desc, n.id")
     Page<InvestmentNews> findLatest(NewsTopic topic, Pageable pageable);
 
+    @Query("select n from InvestmentNews n where :topic is null or n.topic = :topic order by n.publishedAt desc, n.id")
+    List<InvestmentNews> findAllLatest(NewsTopic topic);
+
     List<InvestmentNews> findByPublishedAtAfterOrderByPublishedAtDesc(Instant after);
 
     boolean existsByUrlOrTitle(String url, String title);

@@ -46,6 +46,10 @@ public class User extends BaseEntity {
     @Column(name = "news_alerts_enabled", nullable = false)
     private boolean newsAlertsEnabled;
 
+    /** Canais do YouTube que a pessoa não quer ver nas notícias, separados por vírgula. */
+    @Column(name = "hidden_video_channels", nullable = false, length = 500)
+    private String hiddenVideoChannels = "";
+
     @Column(name = "two_factor_enabled", nullable = false)
     private boolean twoFactorEnabled;
 

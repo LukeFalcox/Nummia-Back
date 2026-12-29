@@ -67,6 +67,7 @@ SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
 | `FREE_MAX_HOUSEHOLD_PEOPLE` | Pessoas na conta família no plano Grátis, contando o dono | `2` (0 ou 1 = só Premium) |
 | `FREE_MAX_OPEN_FINANCE_CONNECTIONS` | Instituições conectadas no plano Grátis | `0` (só Premium) |
 | `INVESTMENT_NEWS_ENABLED` | Busca as notícias de investimentos (RSS do InfoMoney e da Agência Brasil, sem chave) e envia o aviso diário | `true` |
+| `YOUTUBE_API_KEY` | Vídeos de canais de investimento na aba Notícias ([passo a passo](docs/YOUTUBE.md)) | vazio = sem vídeos |
 | `WHATSAPP_NUMBER`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | Lançar gastos pelo WhatsApp ([passo a passo](docs/WHATSAPP.md)) | vazio = desligado |
 | `WHATSAPP_MAX_REPLIES_PER_MONTH`, `WHATSAPP_MAX_REPLIES_PER_USER` | Teto mensal de respostas no WhatsApp, total e por pessoa | `900` / `100` |
 
