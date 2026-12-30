@@ -80,13 +80,21 @@ public record NummiaProperties(
      * Open Finance pela Pluggy (aba de investimentos). Sem {@code clientId}/{@code clientSecret},
      * a conexão com bancos fica desativada e a aba aceita só investimentos lançados à mão.
      *
+     * @param personalEmail  conta que conecta os próprios dados pelo MeuPluggy (grátis, uso pessoal),
+     *                       colando o código da conexão. Só ela vê o Open Finance
+     * @param openToAll      libera o widget da Pluggy para todos os usuários (exige o plano pago dela)
      * @param baseUrl        API da Pluggy (https://api.pluggy.ai)
      * @param includeSandbox mostra as instituições de teste da Pluggy no widget (só para testes)
      */
     public record OpenFinance(String clientId, String clientSecret, @NotBlank String baseUrl,
-                              boolean includeSandbox) {
+                              boolean includeSandbox, String personalEmail, boolean openToAll) {
         public boolean enabled() {
             return clientId != null && !clientId.isBlank() && clientSecret != null && !clientSecret.isBlank();
+        }
+
+        public boolean isPersonal(String email) {
+            return personalEmail != null && !personalEmail.isBlank() && email != null
+                    && personalEmail.trim().equalsIgnoreCase(email.trim());
         }
     }
 

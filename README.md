@@ -62,6 +62,8 @@ SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
 | `SENTRY_DSN` | DSN do projeto no Sentry: erros 500 e falhas dos agendadores viram alerta | vazio = desligado |
 | `SENTRY_ENVIRONMENT` | Ambiente mostrado no Sentry | `production` |
 | `PLUGGY_CLIENT_ID`, `PLUGGY_CLIENT_SECRET` | Credenciais da Pluggy (Open Finance na aba Investimentos) | vazio = só lançamento manual |
+| `PLUGGY_PERSONAL_EMAIL` | Única conta que conecta os próprios investimentos pelo MeuPluggy ([passo a passo](docs/MEUPLUGGY.md)) | vazio = ninguém |
+| `PLUGGY_OPEN_TO_ALL` | Libera o Open Finance para todos os usuários (exige o plano pago da Pluggy) | `false` |
 | `PLUGGY_INCLUDE_SANDBOX` | Mostra as instituições de teste da Pluggy no widget | `false` |
 | `PREMIUM_TRIAL_DAYS` | Dias de Premium grátis no cadastro, sem cartão | `14` (0 = sem teste) |
 | `FREE_MAX_HOUSEHOLD_PEOPLE` | Pessoas na conta família no plano Grátis, contando o dono | `2` (0 ou 1 = só Premium) |

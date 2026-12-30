@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -31,6 +32,7 @@ public class InvestmentIncomeService {
 
     private final InvestmentMovementRepository movements;
     private final InvestmentRepository investments;
+    private final OpenFinanceConnectionRepository connections;
 
     /**
      * Guarda as movimentações, trocando as que já existiam no mesmo período: dá para enviar um ano de
@@ -66,7 +68,8 @@ public class InvestmentIncomeService {
 
     /**
      * Preenche o valor aplicado dos ativos da planilha de Posição (que não o informa) com o preço
-     * médio, só quando a quantidade das duas planilhas é a mesma.
+     * médio, só quando a quantidade das duas planilhas é a mesma. Vale também para os ativos do Open
+     * Finance, que mantém o valor aplicado informado pela instituição quando não há preço médio.
      */
     @Transactional
     public void fillInvestedAmounts(UUID userId) {
@@ -76,6 +79,7 @@ public class InvestmentIncomeService {
         for (Investment i : listed) {
             PortfolioLedger.Holding h = holdings.get(code(i));
             BigDecimal average = h == null || !same(h.quantity, quantities.get(code(i))) ? null : h.averagePrice();
+            if (average == null && i.getSource() == InvestmentSource.OPEN_FINANCE) continue;
             i.setInvestedAmount(average == null ? null
                     : average.multiply(i.getQuantity()).setScale(2, RoundingMode.HALF_UP));
         }
@@ -170,17 +174,33 @@ public class InvestmentIncomeService {
                 .map(PortfolioLedger::incomeAmount).reduce(Money.zero(), BigDecimal::add);
     }
 
-    /** Ativos da Posição com código e quantidade (ações, FIIs, ETFs, BDRs). */
+    /**
+     * Ativos com código e quantidade (ações, FIIs, ETFs, BDRs) da Posição da B3 ou, sem ela, do Open
+     * Finance. Nunca as duas: são a mesma carteira e a quantidade dobraria.
+     */
     private List<Investment> listed(UUID userId) {
-        return investments.findByUserIdAndSource(userId, InvestmentSource.B3).stream()
+        List<Investment> b3 = listed(userId, InvestmentSource.B3);
+        return b3.isEmpty() ? listed(userId, InvestmentSource.OPEN_FINANCE) : b3;
+    }
+
+    private List<Investment> listed(UUID userId, InvestmentSource source) {
+        return investments.findByUserIdAndSource(userId, source).stream()
                 .filter(i -> i.getCode() != null && i.getQuantity() != null)
                 .filter(i -> i.getType() == InvestmentType.EQUITY || i.getType() == InvestmentType.ETF
                         || i.getType() == InvestmentType.MUTUAL_FUND)
                 .toList();
     }
 
-    private static LocalDate positionDate(List<Investment> listed) {
-        return listed.isEmpty() ? null : LocalDate.ofInstant(listed.getFirst().getCreatedAt(), ZoneId.systemDefault());
+    private LocalDate positionDate(List<Investment> listed) {
+        if (listed.isEmpty()) return null;
+        Investment first = listed.getFirst();
+        // No Open Finance a linha é atualizada no lugar: vale a última sincronização.
+        Instant at = first.getSource() == InvestmentSource.OPEN_FINANCE
+                ? connections.findByUserIdOrderByCreatedAtAsc(first.getUserId()).stream()
+                        .map(OpenFinanceConnection::getLastSyncedAt).filter(Objects::nonNull)
+                        .min(Comparator.naturalOrder()).orElse(first.getCreatedAt())
+                : first.getCreatedAt();
+        return LocalDate.ofInstant(at, ZoneId.systemDefault());
     }
 
     private static Map<String, BigDecimal> quantities(List<Investment> listed) {

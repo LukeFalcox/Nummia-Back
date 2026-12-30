@@ -23,6 +23,9 @@ nummia:
     free-max-open-finance-connections: 1000
     # Sem teste grátis nos testes gerais; PremiumTrialIntegrationTest liga o seu.
     premium-trial-days: 0
+  open-finance:
+    # O cliente da Pluggy é simulado; OpenFinancePersonalIntegrationTest testa o uso pessoal.
+    open-to-all: true
   auth-protection:
     # Os testes fazem muitas requisições do mesmo IP; o limite por IP tem teste próprio.
     rate-limit-enabled: false

@@ -19,16 +19,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** Proventos, preço médio e meta ligada à carteira, com dados fictícios. */
 class B3MovementTest extends IntegrationTest {
 
-    private static final String BUY = "Transferência - Liquidação";
+    static final String BUY = "Transferência - Liquidação";
     private static final LocalDate TODAY = LocalDate.now();
 
-    private static List<Object> row(String direction, LocalDate date, String kind, String product, Object quantity,
+    static List<Object> row(String direction, LocalDate date, String kind, String product, Object quantity,
                                     Object price, Object amount) {
         return List.of(direction, date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy")), kind, product, "CORRETORA X",
                 quantity, price, amount);
     }
 
-    private static byte[] movements(List<List<Object>> rows) throws Exception {
+    static byte[] movements(List<List<Object>> rows) throws Exception {
         List<List<Object>> all = new ArrayList<>();
         all.add(List.of("Entrada/Saída", "Data", "Movimentação", "Produto", "Instituição", "Quantidade",
                 "Preço unitário", "Valor da Operação"));
@@ -36,7 +36,7 @@ class B3MovementTest extends IntegrationTest {
         return B3PositionTest.xlsx(Map.of("Movimentação", all));
     }
 
-    private static byte[] position(String ticker, int quantity, int value) throws Exception {
+    static byte[] position(String ticker, int quantity, int value) throws Exception {
         return B3PositionTest.xlsx(Map.of("Acoes", List.of(
                 List.of("Produto", "Instituição", "Código de Negociação", "Quantidade", "Valor Atualizado"),
                 List.of(ticker + " - EMPRESA FICTICIA", "CORRETORA X", ticker, quantity, value))));

@@ -81,6 +81,13 @@ public class InvestmentController {
         service.clearB3(currentUser.dataOwnerId());
     }
 
+    @Operation(summary = "Remove só a Posição da B3 (proventos e preço médio ficam)")
+    @DeleteMapping("/import/b3/positions")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void clearB3Positions() {
+        service.clearB3Positions(currentUser.dataOwnerId());
+    }
+
     @PutMapping("/{id}")
     public InvestmentResponse update(@PathVariable UUID id, @Valid @RequestBody InvestmentRequest request) {
         return service.update(currentUser.dataOwnerId(), id, request);

@@ -178,6 +178,14 @@ public class InvestmentService {
         income.clear(userId);
     }
 
+    /** Tira só a Posição: para quem passou a receber a mesma carteira pelo Open Finance. */
+    @Transactional
+    public void clearB3Positions(UUID userId) {
+        repository.deleteByUserIdAndSource(userId, InvestmentSource.B3);
+        repository.flush();
+        income.fillInvestedAmounts(userId);
+    }
+
     private static String subtypeFromName(String name) {
         String upper = name.toUpperCase(java.util.Locale.ROOT);
         for (String s : List.of("RDB", "CDB", "LCI", "LCA")) {
