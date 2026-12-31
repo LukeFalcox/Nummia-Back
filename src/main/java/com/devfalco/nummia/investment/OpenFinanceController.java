@@ -49,11 +49,11 @@ public class OpenFinanceController {
         return service.connectToken(currentUser.dataOwnerId(), request == null ? null : request.connectionId());
     }
 
-    @Operation(summary = "Registra o item devolvido pelo widget e traz os investimentos")
+    @Operation(summary = "Registra o item do widget (ou o código do MeuPluggy) e traz os investimentos")
     @PostMapping("/connections")
     @ResponseStatus(HttpStatus.CREATED)
     public ConnectionResponse register(@Valid @RequestBody RegisterConnectionRequest request) {
-        return service.register(currentUser.dataOwnerId(), request.itemId());
+        return service.register(currentUser.dataOwnerId(), request.itemId().trim(), request.connectionId());
     }
 
     @Operation(summary = "Atualiza os investimentos da conexão")

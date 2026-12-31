@@ -3,10 +3,12 @@ package com.devfalco.nummia.investment;
 import com.devfalco.nummia.billing.PlanService;
 import com.devfalco.nummia.common.exception.BusinessException;
 import com.devfalco.nummia.common.exception.NotFoundException;
+import com.devfalco.nummia.config.NummiaProperties;
 import com.devfalco.nummia.investment.dto.ConnectTokenResponse;
 import com.devfalco.nummia.investment.dto.ConnectionResponse;
 import com.devfalco.nummia.investment.dto.OpenFinanceStatusResponse;
 import com.devfalco.nummia.investment.pluggy.PluggyClient;
+import com.devfalco.nummia.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,9 @@ import java.util.UUID;
  * gerado aqui; quando o usuário autoriza, o front registra o item e os investimentos são copiados
  * para a tabela {@code investments} (e atualizados todo dia por {@link OpenFinanceSyncScheduler}).
  *
+ * <p>A conta de {@code nummia.open-finance.personal-email} não usa o widget: cola o código da conexão
+ * que ela mesma autorizou no MeuPluggy. Os itens dela continuam sendo administrados lá.
+ *
  * <p>As chamadas à Pluggy ficam fora das transações do banco.
  */
 @Slf4j
@@ -39,13 +44,19 @@ public class OpenFinanceService {
     private final PluggyClient pluggy;
     private final OpenFinanceConnectionRepository connections;
     private final InvestmentRepository investments;
+    private final InvestmentIncomeService income;
     private final PlanService plans;
+    private final UserRepository users;
+    private final NummiaProperties properties;
     private final TransactionTemplate tx;
 
     public OpenFinanceStatusResponse status(UUID userId) {
-        Integer max = plans.maxOpenFinanceConnections(userId);
+        boolean personal = personal(userId);
+        // Uso pessoal do MeuPluggy não tem custo: não passa pelo limite do plano.
+        Integer max = personal ? null : plans.maxOpenFinanceConnections(userId);
         boolean canConnect = max == null || connections.countByUserId(userId) < max;
-        return new OpenFinanceStatusResponse(pluggy.enabled(), pluggy.includeSandbox(), canConnect, max);
+        boolean enabled = pluggy.enabled() && (personal || properties.openFinance().openToAll());
+        return new OpenFinanceStatusResponse(enabled, pluggy.includeSandbox(), canConnect, max, personal);
     }
 
     public List<ConnectionResponse> list(UUID userId) {
@@ -56,6 +67,7 @@ public class OpenFinanceService {
 
     /** Token para o widget: conexão nova (respeitando o plano) ou reconexão de uma existente. */
     public ConnectTokenResponse connectToken(UUID userId, UUID connectionId) {
+        checkWidgetAllowed();
         String itemId = null;
         if (connectionId != null) {
             itemId = owned(userId, connectionId).getItemId();
@@ -66,10 +78,17 @@ public class OpenFinanceService {
         return new ConnectTokenResponse(token, itemId, pluggy.includeSandbox());
     }
 
-    /** Registra o item que o widget devolveu e já traz os investimentos. */
-    public ConnectionResponse register(UUID userId, String itemId) {
+    /**
+     * Registra o item (do widget ou do MeuPluggy) e já traz os investimentos.
+     *
+     * @param connectionId conexão do MeuPluggy que troca de código: ele muda quando a autorização é
+     *                     renovada. Null = conexão nova
+     */
+    public ConnectionResponse register(UUID userId, String itemId, UUID connectionId) {
+        boolean personal = personal(userId);
+        if (!personal) checkWidgetAllowed();
         PluggyClient.Item item = pluggy.getItem(itemId);
-        if (item == null || !userId.toString().equals(item.clientUserId())) {
+        if (item == null || !personal && !userId.toString().equals(item.clientUserId())) {
             // Item de outra pessoa (ou criado fora do Nummia): não revela que existe.
             throw NotFoundException.of("Conexão");
         }
@@ -77,11 +96,13 @@ public class OpenFinanceService {
         if (existing.isPresent() && !existing.get().getUserId().equals(userId)) {
             throw NotFoundException.of("Conexão");
         }
-        if (existing.isEmpty()) {
+        OpenFinanceConnection replaced = personal && connectionId != null && existing.isEmpty()
+                ? owned(userId, connectionId) : null;
+        if (existing.isEmpty() && !personal) {
             plans.checkCanConnectOpenFinance(userId);
         }
         UUID id = tx.execute(s -> {
-            OpenFinanceConnection c = existing.orElseGet(OpenFinanceConnection::new);
+            OpenFinanceConnection c = existing.orElseGet(() -> replaced == null ? new OpenFinanceConnection() : replaced);
             c.setUserId(userId);
             c.setItemId(itemId);
             applyItem(c, item);
@@ -104,24 +125,40 @@ public class OpenFinanceService {
             OpenFinanceConnection c = connections.findById(connectionId)
                     .orElseThrow(() -> NotFoundException.of("Conexão"));
             applyItem(c, item);
+            if (remote.isEmpty() && !"UPDATED".equals(c.getStatus())) {
+                // Autorização vencida ou banco fora do ar: mantém a última carteira conhecida.
+                return ConnectionResponse.from(connections.save(c), investments.findByConnectionId(c.getId()).size());
+            }
             c.setLastSyncedAt(Instant.now());
             int count = replaceInvestments(c, remote);
-            return ConnectionResponse.from(connections.save(c), count);
+            connections.saveAndFlush(c);
+            income.fillInvestedAmounts(c.getUserId());
+            return ConnectionResponse.from(c, count);
         });
     }
 
     /** Desconecta: apaga o consentimento na Pluggy e os investimentos trazidos por ele. */
     public void delete(UUID userId, UUID connectionId) {
         OpenFinanceConnection c = owned(userId, connectionId);
-        pluggy.deleteItem(c.getItemId());
+        if (!personal(userId)) pluggy.deleteItem(c.getItemId());
         tx.executeWithoutResult(s -> connections.deleteById(c.getId()));
     }
 
     /** Na exclusão da conta: revoga os consentimentos na Pluggy (os dados locais caem em cascata). */
     public void revokeAll(UUID userId) {
-        if (!pluggy.enabled()) return;
+        if (!pluggy.enabled() || personal(userId)) return;
         for (OpenFinanceConnection c : connections.findByUserIdOrderByCreatedAtAsc(userId)) {
             pluggy.deleteItem(c.getItemId());
+        }
+    }
+
+    private boolean personal(UUID userId) {
+        return users.findById(userId).map(u -> properties.openFinance().isPersonal(u.getEmail())).orElse(false);
+    }
+
+    private void checkWidgetAllowed() {
+        if (!properties.openFinance().openToAll()) {
+            throw new BusinessException("O Open Finance ainda não está disponível.");
         }
     }
 

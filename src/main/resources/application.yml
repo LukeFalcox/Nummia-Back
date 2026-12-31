@@ -158,6 +158,11 @@ nummia:
     base-url: ${PLUGGY_BASE_URL:https://api.pluggy.ai}
     # true = o widget mostra as instituições de teste da Pluggy (Pluggy Bank). Só para testes.
     include-sandbox: ${PLUGGY_INCLUDE_SANDBOX:false}
+    # E-mail da única conta do Nummia que conecta os próprios dados pelo MeuPluggy (grátis, uso
+    # pessoal). Passo a passo em docs/MEUPLUGGY.md.
+    personal-email: ${PLUGGY_PERSONAL_EMAIL:}
+    # true = todos os usuários conectam pelo widget (exige o plano pago da Pluggy).
+    open-to-all: ${PLUGGY_OPEN_TO_ALL:false}
 
   whatsapp:
     # Lançar gastos pelo WhatsApp (Cloud API da Meta). Sem as credenciais, fica desligado.
