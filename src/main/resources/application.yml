@@ -201,3 +201,9 @@ nummia:
     # Como criar a chave: docs/YOUTUBE.md.
     api-key: ${YOUTUBE_API_KEY:}
     base-url: ${YOUTUBE_BASE_URL:https://www.googleapis.com/youtube/v3}
+
+  fundamentals:
+    # P/VP, P/L e outros dados da tela do ativo, dos dados abertos da CVM (sem chave e sem custo).
+    # false = não busca; a tela mostra o que já foi guardado.
+    enabled: ${ASSET_FUNDAMENTALS_ENABLED:true}
+    cvm-url: ${CVM_DATA_URL:https://dados.cvm.gov.br/dados/}

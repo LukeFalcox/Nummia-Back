@@ -34,7 +34,8 @@ public record NummiaProperties(
         @Valid @NotNull Whatsapp whatsapp,
         @Valid @NotNull News news,
         @Valid @NotNull Youtube youtube,
-        @Valid @NotNull Crypto crypto
+        @Valid @NotNull Crypto crypto,
+        @Valid @NotNull Fundamentals fundamentals
 ) {
 
     /**
@@ -43,6 +44,14 @@ public record NummiaProperties(
      * @param enabled atualiza os saldos sozinho; desligado, o saldo é o que a pessoa digitou
      */
     public record Crypto(boolean enabled, @NotBlank String baseUrl) {
+    }
+
+    /**
+     * Dados públicos de FIIs e empresas, dos arquivos abertos da CVM (grátis, sem chave).
+     *
+     * @param enabled busca os arquivos uma vez por semana; desligado, a tela mostra o que já tem
+     */
+    public record Fundamentals(boolean enabled, @NotBlank String cvmUrl) {
     }
 
     /**
