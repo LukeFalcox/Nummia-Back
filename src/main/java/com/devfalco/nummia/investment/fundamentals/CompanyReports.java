@@ -5,6 +5,7 @@ import com.devfalco.nummia.investment.fundamentals.CvmTable.Row;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.text.Normalizer;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
@@ -12,6 +13,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -34,6 +36,10 @@ final class CompanyReports {
     private static final Pattern UNIT_PART = Pattern.compile("(\\d+)\\s*(?:ON|PN|a[çc]|[A-Z]{4}\\d)");
     private static final Pattern EQUITY = Pattern.compile("2\\.\\d\\d");
     private static final Pattern RESULT = Pattern.compile("3\\.\\d\\d");
+    private static final Pattern FINANCING = Pattern.compile("6\\.03\\.\\d\\d");
+    private static final Pattern DIVIDENDS = Pattern.compile("dividendo|\\bjcp\\b|juros.*capital proprio");
+    private static final Pattern NOT_OWN_DIVIDENDS =
+            Pattern.compile("nao control|minoritari|recebid|\\bscps?\\b|\\bspes?\\b|controladas|emprestimo");
     /** O BTG preenche o código da unit com zeros. */
     private static final String BTG = "30.306.294/0001-45";
 
@@ -49,6 +55,9 @@ final class CompanyReports {
         double revenue;
         double profit;
         double ownersProfit;
+        int dividendsVersion;
+        /** Dividendos e JCP pagos aos sócios da empresa; null se o fluxo de caixa não separa. */
+        Double dividends;
         final Map<String, Double> perShare = new HashMap<>();
 
         Period(LocalDate start, LocalDate end) {
@@ -155,6 +164,11 @@ final class CompanyReports {
             Map<String, Report> reports = whole ? consolidated : individual;
             CvmTable.read(zip, prefix + "_cia_aberta_DRE" + suffix, listed, row -> readResult(reports, row, annual));
             CvmTable.read(zip, prefix + "_cia_aberta_BPP" + suffix, listed, row -> readBalance(reports, row, annual));
+            // Fluxo de caixa: cada empresa usa um dos dois métodos.
+            for (String method : new String[] {"_cia_aberta_DFC_MD", "_cia_aberta_DFC_MI"}) {
+                CvmTable.read(zip, prefix + method + suffix, line -> line.contains(";6.03.") && listed.test(line),
+                        row -> readDividends(reports, row, annual));
+            }
         }
         CvmTable.read(zip, prefix + "_cia_aberta_composicao_capital", listed, row -> {
             double shares = row.numberOrZero("QT_ACAO_TOTAL_CAP_INTEGR") - row.numberOrZero("QT_ACAO_TOTAL_TESOURO");
@@ -189,6 +203,21 @@ final class CompanyReports {
             p.revenueName = name;
         } else if (profit) p.profit = value;
         else p.ownersProfit = value;
+    }
+
+    /** O nome da conta é livre: vale o que fala de dividendo ou JCP pago aos sócios da própria empresa. */
+    private static void readDividends(Map<String, Report> reports, Row row, boolean annual) {
+        if (!FINANCING.matcher(row.text("CD_CONTA")).matches() || !row.text("MOEDA").equals("REAL")) return;
+        String name = Normalizer.normalize(row.text("DS_CONTA"), Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .toLowerCase(Locale.ROOT);
+        if (!DIVIDENDS.matcher(name).find() || NOT_OWN_DIVIDENDS.matcher(name).find()) return;
+        Report report = reports.get(key(row, annual));
+        Period p = report == null ? null : report.periods.get(row.text("ORDEM_EXERC") + row.date("DT_INI_EXERC"));
+        int version = version(row);
+        if (p == null || version < p.dividendsVersion) return;
+        if (version > p.dividendsVersion) p.dividends = null;
+        p.dividendsVersion = version;
+        p.dividends = (p.dividends == null ? 0 : p.dividends) - row.numberOrZero("VL_CONTA") * scale(row);
     }
 
     private static void readBalance(Map<String, Report> reports, Row row, boolean annual) {
@@ -243,11 +272,14 @@ final class CompanyReports {
         double equity = last.balance.equity - last.balance.minorities;
         Double income = year.owners(minorities);
         double revenue = year.revenue;
+        Double dividends = year.dividends;
         if (before != null) {
             Double now = current.owners(minorities);
             Double then = before.owners(minorities);
             income = income == null || now == null || then == null ? null : Double.valueOf(income + now - then);
             revenue += current.revenue - before.revenue;
+            dividends = dividends == null || current.dividends == null || before.dividends == null ? null
+                    : Double.valueOf(dividends + current.dividends - before.dividends);
         }
         // Bancos e seguradoras têm outra "receita"; e uma holding lucra mais do que vende.
         boolean sales = year.revenueName.startsWith("Receita de Venda") && revenue > 0;
@@ -259,7 +291,8 @@ final class CompanyReports {
                 sales ? decimal(revenue, 0) : null, decimal(equity, 0),
                 income != null && equity > 0 ? decimal(income / equity * 100, 1) : null, decimal(margin, 1),
                 known && income != null ? decimal(income / shares * listing.shares, 4) : null,
-                known ? decimal(equity / shares * listing.shares, 4) : null, listing.shares);
+                known ? decimal(equity / shares * listing.shares, 4) : null, listing.shares,
+                known && dividends != null && dividends > 0 ? decimal(dividends / shares * listing.shares, 4) : null);
     }
 
     /** Quantidade de ações em circulação, conferida; zero se não for confiável. */

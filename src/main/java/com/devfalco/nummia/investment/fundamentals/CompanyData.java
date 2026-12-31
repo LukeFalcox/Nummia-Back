@@ -10,6 +10,7 @@ import java.time.LocalDate;
  * @param earningsPerShare   lucro de 12 meses por ação (ou por unit)
  * @param bookValuePerShare  patrimônio líquido por ação (ou por unit)
  * @param sharesPerUnit      quantas ações há em cada unit (1 para ação comum)
+ * @param dividendsPerShare12 dividendos e JCP pagos em 12 meses por ação (ou por unit), do fluxo de caixa
  */
 public record CompanyData(
         String name,
@@ -22,6 +23,7 @@ public record CompanyData(
         BigDecimal netMargin,
         BigDecimal earningsPerShare,
         BigDecimal bookValuePerShare,
-        int sharesPerUnit
+        int sharesPerUnit,
+        BigDecimal dividendsPerShare12
 ) {
 }

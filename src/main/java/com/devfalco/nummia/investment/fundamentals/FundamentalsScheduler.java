@@ -30,16 +30,17 @@ public class FundamentalsScheduler {
     private final AssetFundamentalsRepository repository;
     private final NummiaProperties properties;
 
-    /** Confere a cada 6 horas; se a CVM falhar, é também o intervalo até tentar de novo. */
-    @Scheduled(initialDelayString = "PT3M", fixedDelayString = "PT6H")
+    /** Confere a cada hora; se a CVM falhar, é também o intervalo até tentar de novo. */
+    @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1H")
     public void refresh() {
         if (!properties.fundamentals().enabled()) return;
-        refresh(Kind.FUND, service::refreshFunds);
-        refresh(Kind.COMPANY, service::refreshCompanies);
+        refresh(Kind.FUND, "cnpj", service::refreshFunds);
+        refresh(Kind.COMPANY, "dividendsPerShare12", service::refreshCompanies);
     }
 
-    private void refresh(Kind kind, Refresh refresh) {
-        Instant last = repository.lastCheck(kind);
+    /** @param newestField campo mais novo dos dados: o que foi guardado sem ele é buscado de novo */
+    private void refresh(Kind kind, String newestField, Refresh refresh) {
+        Instant last = repository.lastCheckWith(kind, newestField);
         if (last != null && last.plus(REFRESH_EVERY).isAfter(Instant.now())) return;
         try {
             Instant start = Instant.now();

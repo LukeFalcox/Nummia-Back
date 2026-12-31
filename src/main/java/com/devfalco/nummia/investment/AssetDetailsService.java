@@ -29,7 +29,7 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Tela de um ativo: o preço vem da carteira da pessoa e o resto, dos dados públicos da CVM. */
+/** Tela de um ativo: o preço vem da bolsa ou da carteira da pessoa e o resto, dos dados públicos da CVM. */
 @Service
 @RequiredArgsConstructor
 public class AssetDetailsService {
@@ -48,9 +48,12 @@ public class AssetDetailsService {
     private static final double[] FUND_PRICE_TO_BOOK = {0.15, 4};
     private static final double[] COMPANY_PRICE_TO_BOOK = {0.02, 100};
 
+    private static final double MAX_COMPANY_YIELD = 40;
+
     private final InvestmentRepository investments;
     private final InvestmentMovementRepository movements;
     private final FundamentalsService fundamentals;
+    private final StockQuoteService quotes;
 
     @Transactional(readOnly = true)
     public AssetDetailsResponse details(UUID userId, UUID id) {
@@ -58,10 +61,12 @@ public class AssetDetailsService {
         String ticker = ticker(i);
         if (ticker == null) {
             return new AssetDetailsResponse(InvestmentResponse.from(i), AssetClass.of(i), null, null, null, null, null,
-                    false, null, null, List.of(), null);
+                    false, null, null, List.of(), null, null, false);
         }
-        BigDecimal price = i.getQuantity() == null || i.getQuantity().signum() <= 0 || i.getBalance().signum() <= 0
+        BigDecimal owned = i.getQuantity() == null || i.getQuantity().signum() <= 0 || i.getBalance().signum() <= 0
                 ? null : i.getBalance().divide(i.getQuantity(), MathContext.DECIMAL64);
+        StockQuoteClient.Quote quote = quotes.quote(ticker).orElse(null);
+        BigDecimal price = quote != null ? quote.price() : owned;
         FundData fund = fundamentals.fund(ticker).orElse(null);
         CompanyData company = fund != null ? null : fundamentals.company(ticker).orElse(null);
         LocalDate reference = fund != null ? fund.referenceDate() : company != null ? company.referenceDate() : null;
@@ -93,10 +98,18 @@ public class AssetDetailsService {
         if (dividendYield == null && fund != null && fund.dividendYield12() != null) {
             dividendYield = new DividendYield(fund.dividendYield12(), YieldSource.CVM);
         }
-        return new AssetDetailsResponse(InvestmentResponse.from(i), AssetClass.of(i), ticker, round(price),
+        if (dividendYield == null && company != null && !event && price != null && positive(company.dividendsPerShare12())) {
+            BigDecimal percent = company.dividendsPerShare12().multiply(BigDecimal.valueOf(100))
+                    .divide(price, 2, RoundingMode.HALF_UP);
+            if (percent.doubleValue() <= MAX_COMPANY_YIELD) {
+                dividendYield = new DividendYield(percent, YieldSource.COMPANY);
+            }
+        }
+        return new AssetDetailsResponse(InvestmentResponse.from(i), AssetClass.of(i), ticker, round(owned),
                 priceToBook, priceToEarnings, dividendYield, event, fund, company,
                 payments.reversed().stream().limit(MAX_PAYMENTS).toList(),
-                payments.isEmpty() ? null : lastYear.stream().map(Payment::amount).reduce(BigDecimal.ZERO, BigDecimal::add));
+                payments.isEmpty() ? null : lastYear.stream().map(Payment::amount).reduce(BigDecimal.ZERO, BigDecimal::add),
+                quote, fund == null && company == null && fundamentals.pending());
     }
 
     static String ticker(Investment i) {

@@ -6,18 +6,29 @@ import com.devfalco.nummia.investment.InvestmentMovementRepository;
 import com.devfalco.nummia.investment.InvestmentRepository;
 import com.devfalco.nummia.investment.InvestmentSource;
 import com.devfalco.nummia.investment.InvestmentType;
+import com.devfalco.nummia.investment.StockQuoteService;
 import com.devfalco.nummia.investment.fundamentals.AssetFundamentals.Kind;
 import com.devfalco.nummia.support.IntegrationTest;
+import com.sun.net.httpserver.HttpServer;
 import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.io.IOException;
 import java.math.BigDecimal;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -36,11 +47,46 @@ class AssetDetailsIntegrationTest extends IntegrationTest {
     @Autowired
     private InvestmentMovementRepository movements;
 
+    @Autowired
+    private StockQuoteService quoteService;
+
     private String token;
     private UUID userId;
 
+    private static HttpServer server;
+    private static volatile String quotePrice;
+    private static final AtomicInteger quoteCalls = new AtomicInteger();
+    private Map<?, ?> quotes;
+
+    @DynamicPropertySource
+    static void quotes(DynamicPropertyRegistry registry) throws IOException {
+        server = HttpServer.create(new InetSocketAddress("localhost", 0), 0);
+        server.createContext("/quote/", exchange -> {
+            quoteCalls.incrementAndGet();
+            boolean ok = quotePrice != null && "Bearer token-teste".equals(exchange.getRequestHeaders().getFirst("Authorization"));
+            byte[] body = (ok ? "{\"results\":[{\"symbol\":\"AAAA11\",\"regularMarketPrice\":" + quotePrice
+                    + ",\"regularMarketTime\":\"" + Instant.now() + "\",\"outro\":1}]}" : "{\"error\":true}")
+                    .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(ok ? 200 : 429, body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+        server.start();
+        registry.add("nummia.quotes.token", () -> "token-teste");
+        registry.add("nummia.quotes.base-url", () -> "http://localhost:" + server.getAddress().getPort());
+    }
+
+    @AfterAll
+    static void stop() {
+        server.stop(0);
+    }
+
     @BeforeEach
     void setUp() throws Exception {
+        quotePrice = null;
+        quotes = (Map<?, ?>) ReflectionTestUtils.getField(quoteService, "quotes");
+        quotes.clear();
         repository.deleteAll();
         token = registerUser();
         userId = UUID.fromString(JsonPath.read(getJson(token, "/api/users/me").andReturn().getResponse()
@@ -51,7 +97,8 @@ class AssetDetailsIntegrationTest extends IntegrationTest {
     private void saveFund(String unitValue, LocalDate date) {
         service.save(Kind.FUND, Map.of("AAAA11", new FundData("Fundo A", "Logística", "Ativa", "Adm", null, date,
                 BigDecimal.TEN, BigDecimal.ONE, new BigDecimal(unitValue), 10, new BigDecimal("9.60"), List.of(), List.of(),
-                null)), FundData::referenceDate);
+                null, "11.111.111/0001-11", "INVESTIDORES EM GERAL", "Indeterminado", null, BigDecimal.ONE, null)),
+                FundData::referenceDate);
     }
 
     private UUID investment(InvestmentType type, String code, String name, String quantity, String balance) {
@@ -99,6 +146,26 @@ class AssetDetailsIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void usesTheMarketQuoteWhenThereIsOne() throws Exception {
+        UUID id = investment(InvestmentType.EQUITY, "AAAA11", "FII A", "10", "900");
+        quotes.clear();
+        quotePrice = "95";
+        getJson(token, url(id)).andExpect(jsonPath("$.price").value(90))
+                .andExpect(jsonPath("$.quote.price").value(95))
+                .andExpect(jsonPath("$.quote.at").exists())
+                .andExpect(jsonPath("$.priceToBook").value(0.95));
+        // A cotação fica guardada: abrir de novo não gasta outra consulta.
+        int calls = quoteCalls.get();
+        getJson(token, url(id)).andExpect(jsonPath("$.quote.price").value(95));
+        assertThat(quoteCalls.get()).isEqualTo(calls);
+
+        quotes.clear();
+        quotePrice = null;
+        getJson(token, url(id)).andExpect(jsonPath("$.quote").doesNotExist())
+                .andExpect(jsonPath("$.priceToBook").value(0.9));
+    }
+
+    @Test
     void prefersWhatTheAssetReallyPaid() throws Exception {
         UUID id = investment(InvestmentType.EQUITY, "AAAA11", "FII A", "10", "1000");
         movement(TODAY.minusMonths(20), "transferencia - liquidacao", "10", "100", "1000");
@@ -129,12 +196,14 @@ class AssetDetailsIntegrationTest extends IntegrationTest {
     @Test
     void showsCompaniesAndWhatHasNoPublicData() throws Exception {
         service.save(Kind.COMPANY, Map.of("BETA3", new CompanyData("BETA S.A.", null, TODAY.minusMonths(1),
-                BigDecimal.TEN, null, BigDecimal.TEN, null, null, new BigDecimal("2"), new BigDecimal("10"), 1)),
+                BigDecimal.TEN, null, BigDecimal.TEN, null, null, new BigDecimal("2"), new BigDecimal("10"), 1, new BigDecimal("1.20"))),
                 CompanyData::referenceDate);
         UUID stock = investment(InvestmentType.EQUITY, null, "BETA3F - BETA S.A.", "4", "80");
         getJson(token, url(stock)).andExpect(jsonPath("$.ticker").value("BETA3"))
                 .andExpect(jsonPath("$.priceToEarnings").value(10))
                 .andExpect(jsonPath("$.priceToBook").value(2))
+                .andExpect(jsonPath("$.dividendYield.percent").value(6))
+                .andExpect(jsonPath("$.dividendYield.source").value("COMPANY"))
                 .andExpect(jsonPath("$.company.name").value("BETA S.A."));
         UUID bond = investment(InvestmentType.FIXED_INCOME, null, "CDB Banco X", null, "80");
         getJson(token, url(bond)).andExpect(status().isOk()).andExpect(jsonPath("$.ticker").doesNotExist())
@@ -148,5 +217,8 @@ class AssetDetailsIntegrationTest extends IntegrationTest {
         saveFund("110", TODAY.minusMonths(1));
         assertThat(service.fund("AAAA11").orElseThrow().unitValue()).isEqualByComparingTo("110");
         assertThat(repository.count()).isEqualTo(1);
+        // O que foi guardado antes de um campo novo existir conta como nunca buscado.
+        assertThat(repository.lastCheckWith(Kind.FUND, "cnpj")).isNotNull();
+        assertThat(repository.lastCheckWith(Kind.FUND, "campoNovo")).isNull();
     }
 }
