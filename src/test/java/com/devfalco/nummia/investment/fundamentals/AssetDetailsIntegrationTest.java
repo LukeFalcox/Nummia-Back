@@ -217,5 +217,8 @@ class AssetDetailsIntegrationTest extends IntegrationTest {
         saveFund("110", TODAY.minusMonths(1));
         assertThat(service.fund("AAAA11").orElseThrow().unitValue()).isEqualByComparingTo("110");
         assertThat(repository.count()).isEqualTo(1);
+        // O que foi guardado antes de um campo novo existir conta como nunca buscado.
+        assertThat(repository.lastCheckWith(Kind.FUND, "cnpj")).isNotNull();
+        assertThat(repository.lastCheckWith(Kind.FUND, "campoNovo")).isNull();
     }
 }

@@ -16,4 +16,8 @@ public interface AssetFundamentalsRepository extends JpaRepository<AssetFundamen
 
     @Query("select max(f.checkedAt) from AssetFundamentals f where f.kind = :kind")
     Instant lastCheck(AssetFundamentals.Kind kind);
+
+    /** Última busca que já trouxe o campo: serve para refazê-la quando a tela ganha dados novos. */
+    @Query("select max(f.checkedAt) from AssetFundamentals f where f.kind = :kind and f.data like concat('%\"', :field, '\"%')")
+    Instant lastCheckWith(AssetFundamentals.Kind kind, String field);
 }
