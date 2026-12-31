@@ -55,7 +55,7 @@ public enum AssetClass {
         return REAL_ESTATE_NAME.matcher(name).find();
     }
 
-    private static boolean isRealEstate(Investment i) {
+    static boolean isRealEstate(Investment i) {
         if (hasRealEstateName(i)) return true;
         String ticker = (i.getCode() == null ? i.getName() : i.getCode()).trim().toUpperCase(Locale.ROOT);
         var m = TICKER_11.matcher(ticker);
