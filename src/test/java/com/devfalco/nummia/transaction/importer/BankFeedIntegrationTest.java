@@ -1,5 +1,8 @@
 package com.devfalco.nummia.transaction.importer;
 
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import java.util.UUID;
 import com.devfalco.nummia.investment.pluggy.PluggyClient;
 import com.devfalco.nummia.support.IntegrationTest;
 import com.jayway.jsonpath.JsonPath;
@@ -34,6 +37,8 @@ class BankFeedIntegrationTest extends IntegrationTest {
 
     @MockitoBean
     PluggyClient pluggy;
+    @Autowired
+    JdbcTemplate jdbc;
 
     @Test
     void bringsStatementsWithoutRepeatingOrDoubleCounting() throws Exception {
@@ -46,10 +51,7 @@ class BankFeedIntegrationTest extends IntegrationTest {
         when(pluggy.listAccounts("xp")).thenReturn(List.of(account("xp-zerada", "BANK", "2-9", "0"),
                 account("xp-conta", "BANK", "2-9", "310.00")));
 
-        String token = JsonPath.read(mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {"name":"admin","email":"dona-extrato@nummia.test","password":"senha1234"}"""))
-                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.accessToken");
+        String token = personal();
 
         // O que ela já tinha, vindo do arquivo do banco, sem cartão cadastrado.
         String bank = JsonPath.read(postJson(token, "/api/accounts", """
@@ -181,6 +183,73 @@ class BankFeedIntegrationTest extends IntegrationTest {
         deleteReq(token, "/api/open-finance/feeds/" + nuConta + "?removeTransactions=true").andExpect(status().isNoContent());
         deleteReq(token, "/api/open-finance/feeds/" + nuCartao + "?removeTransactions=true").andExpect(status().isNoContent());
         getJson(token, "/api/transactions?size=100").andExpect(jsonPath("$.content.length()").value(4));
+    }
+
+    @Test
+    void recognizesTheAccountThatAlreadyHasTheStatementEvenWithoutTheBankName() throws Exception {
+        when(pluggy.enabled()).thenReturn(true);
+        when(pluggy.getItem(any())).thenAnswer(i -> item(i.getArgument(0), "Nubank"));
+        when(pluggy.listInvestments(any())).thenReturn(List.of());
+        when(pluggy.listAccounts("nu2")).thenReturn(List.of(account("n2-conta", "BANK", "0001/2", "500.00"),
+                account("n2-cartao", "CREDIT", "6666", "0.00")));
+        LocalDate d = TODAY.minusDays(20);
+        when(pluggy.listTransactions(eq("n2-conta"), any())).thenReturn(List.of(
+                tx("a1", d, "CREDIT", "3000.00", "Transferência Recebida|12.345.678 ANA SOUZA LIMA", null),
+                tx("a2", d.plusDays(1), "DEBIT", "-20.00", "Compra no débito|PADARIA SOL", null),
+                tx("a3", d.plusDays(2), "DEBIT", "-90.00", "Pagamento de fatura", "05000000"),
+                tx("a4", d.plusDays(3), "CREDIT", "50.00", "Transferência Recebida|Bia Souza", null),
+                tx("a5", d.plusDays(12), "CREDIT", "70.00", "Transferência Recebida|Bia Souza", null)));
+        when(pluggy.listTransactions(eq("n2-cartao"), any())).thenReturn(List.of(
+                tx("b1", d.minusDays(5), "DEBIT", "90.00", "Loja Azul", null),
+                tx("b2", d.plusDays(2), "CREDIT", "-90.00", "Pagamento recebido", null)));
+
+        String token = personal();
+        String bank = JsonPath.read(postJson(token, "/api/accounts", """
+                {"name":"Conta bancária","type":"CHECKING","initialBalance":0}""")
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        String in = categoryId(token, "INCOME", "Outras receitas"), out = categoryId(token, "EXPENSE", "Outras despesas");
+        postJson(token, "/api/open-finance/connections", "{\"itemId\":\"nu2\"}").andExpect(status().isCreated());
+        String none = body(token, "/api/open-finance/feeds");
+        assertThat(JsonPath.<List<String>>read(none, "$[*].suggestion.accountId")).isEmpty();
+        String conta = JsonPath.read(none, "$[0].id"), cartao = JsonPath.read(none, "$[1].id");
+
+        old(token, bank, "INCOME", "3000.00", d, "Transferência Recebida - 12.345.678 ANA SOUZA LIMA - 12.345.678/0001-10", in, null);
+        old(token, bank, "EXPENSE", "20.00", d.plusDays(1), "Compra no débito - PADARIA SOL", out, null);
+        String payment = old(token, bank, "EXPENSE", "90.00", d.plusDays(2), "Pagamento de fatura", out, null);
+        old(token, bank, "INCOME", "50.00", d.plusDays(3), "Transferência Recebida - Bia Souza", in, null);
+
+        // Quem ligou numa conta nova ficou com tudo em dobro; desligar apagando desfaz.
+        postJson(token, "/api/open-finance/feeds/activate", """
+                {"feeds":[{"feedId":"%s"},{"feedId":"%s"}]}""".formatted(conta, cartao)).andExpect(status().isOk());
+        assertThat(descriptions(token, "type=INCOME")).hasSize(5);
+        for (String f : List.of(conta, cartao)) {
+            deleteReq(token, "/api/open-finance/feeds/" + f + "?removeTransactions=true").andExpect(status().isNoContent());
+        }
+        assertThat(descriptions(token, "type=INCOME")).hasSize(2);
+
+        // Já existe uma conta "Nubank", vazia, mas o extrato está na "Conta bancária".
+        String feeds = body(token, "/api/open-finance/feeds");
+        assertThat(JsonPath.<String>read(feeds, "$[0].suggestion.accountId")).isEqualTo(bank);
+        String card = JsonPath.read(feeds, "$[1].suggestion.accountId");
+        postJson(token, "/api/open-finance/feeds/activate", """
+                {"feeds":[{"feedId":"%s","accountId":"%s"},{"feedId":"%s","accountId":"%s"}]}"""
+                .formatted(conta, bank, cartao, card))
+                .andExpect(jsonPath("$.created").value(2)).andExpect(jsonPath("$.converted").value(1));
+        assertThat(descriptions(token, "type=INCOME")).hasSize(3);
+        getJson(token, "/api/transactions/" + payment).andExpect(jsonPath("$.type").value("TRANSFER"));
+
+        // A conta criada a mais fica vazia e pode ser excluída.
+        String extra = JsonPath.<List<String>>read(body(token, "/api/accounts"), "$[?(@.name == 'Nubank')].id").getFirst();
+        deleteReq(token, "/api/accounts/" + extra).andExpect(status().isNoContent());
+    }
+
+    /** Uma pessoa nova com o e-mail do MeuPluggy, que só um usuário pode ter. */
+    private String personal() throws Exception {
+        jdbc.update("update users set email = ? where email = 'dona-extrato@nummia.test'", UUID.randomUUID() + "@nummia.test");
+        return JsonPath.read(mvc.perform(post("/api/auth/register").contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"name":"admin","email":"dona-extrato@nummia.test","password":"senha1234"}"""))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.accessToken");
     }
 
     private String body(String token, String url) throws Exception {
