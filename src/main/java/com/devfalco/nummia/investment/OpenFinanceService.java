@@ -204,24 +204,35 @@ public class OpenFinanceService {
     }
 
     static void apply(Investment i, PluggyClient.Investment r, String connectionName) {
-        i.setName(truncate(r.name() == null || r.name().isBlank() ? "Investimento" : r.name().trim(), 200));
-        i.setType(InvestmentType.fromPluggy(r.type()));
-        i.setSubtype(truncate(r.subtype(), 40));
+        InvestmentType type = InvestmentType.fromPluggy(r.type());
+        LocalDate due = date(r.dueDate());
+        i.setType(type);
+        i.setCode(truncate(OpenFinanceNames.code(r.code(), type), 40));
+        i.setName(truncate(OpenFinanceNames.name(r.name(), type, r.subtype(), due), 200));
+        // Há FIIs que chegam como ação (PCIP11).
+        boolean realEstate = type == InvestmentType.EQUITY && (r.subtype() == null || "STOCK".equals(r.subtype()))
+                && AssetClass.isRealEstate(i);
+        i.setSubtype(realEstate ? "REAL_ESTATE_FUND" : truncate(r.subtype(), 40));
+        // O emissor de um FII ou CDB não é onde o dinheiro está: só vale se a conexão não diz o banco.
         String institution = r.institution() != null && r.institution().name() != null ? r.institution().name()
-                : r.issuer() != null ? r.issuer() : connectionName;
+                : r.issuer() != null && "MeuPluggy".equalsIgnoreCase(connectionName) ? r.issuer() : connectionName;
         i.setInstitution(truncate(institution, 120));
-        i.setCode(truncate(r.code(), 40));
         BigDecimal balance = r.balance() != null ? r.balance() : r.amount();
+        // Na renda fixa, balance já desconta o imposto; o Nummia guarda o saldo bruto, como na B3.
+        if (type == InvestmentType.FIXED_INCOME && balance != null && r.amount() != null) balance = balance.max(r.amount());
         i.setBalance(money(balance == null || balance.signum() < 0 ? BigDecimal.ZERO : balance));
         i.setInvestedAmount(r.amountOriginal() == null || r.amountOriginal().signum() <= 0 ? null
                 : money(r.amountOriginal()));
         i.setQuantity(r.quantity() == null ? null : r.quantity().setScale(8, RoundingMode.HALF_UP));
         // Pós-fixado: % do indexador (ex.: 110% do CDI). Pré: taxa fixa ao ano.
-        BigDecimal rate = r.rateType() != null && r.rate() != null ? r.rate()
+        // Nos de inflação vale a taxa somada ao índice (IPCA + 6%), não o percentual dele (100%).
+        boolean inflation = "IPCA".equals(r.rateType()) || "IGPM".equals(r.rateType());
+        BigDecimal rate = inflation && r.fixedAnnualRate() != null ? r.fixedAnnualRate()
+                : r.rateType() != null && r.rate() != null ? r.rate()
                 : r.fixedAnnualRate() != null ? r.fixedAnnualRate() : r.annualRate();
         i.setAnnualRate(rate == null ? null : rate.setScale(4, RoundingMode.HALF_UP));
         i.setRateType(truncate(r.rateType(), 20));
-        i.setDueDate(date(r.dueDate()));
+        i.setDueDate(due);
     }
 
     private static BigDecimal money(BigDecimal value) {

@@ -103,13 +103,20 @@ public class InvestmentService {
      * manual com o nome indicado, criando-o como renda fixa se ainda não existe. Saldo e valor
      * aplicado andam juntos; o usuário pode corrigir o saldo depois (rendimentos).
      *
+     * <p>O que o Open Finance já traz do mesmo banco fica de fora, para não contar em dobro.
+     *
      * @param deltas nome do investimento -> valor (positivo = aplicação, negativo = resgate)
      */
     @Transactional
     public void applyStatementMovements(UUID userId, Map<String, BigDecimal> deltas) {
+        if (deltas.isEmpty()) return;
+        List<String> connected = repository.findByUserIdAndSource(userId, InvestmentSource.OPEN_FINANCE).stream()
+                .filter(i -> i.getType() == InvestmentType.FIXED_INCOME && i.getInstitution() != null)
+                .map(i -> i.getInstitution().toLowerCase(java.util.Locale.ROOT)).distinct().toList();
         for (var e : deltas.entrySet()) {
             String name = e.getKey().length() <= 200 ? e.getKey() : e.getKey().substring(0, 200);
             BigDecimal delta = e.getValue();
+            if (coveredByOpenFinance(name, connected)) continue;
             Investment i = repository.findFirstByUserIdAndSourceAndNameIgnoreCase(userId, InvestmentSource.MANUAL, name)
                     .orElse(null);
             if (i == null) {
@@ -131,6 +138,14 @@ public class InvestmentService {
             i.setInvestedAmount(nonNegative(invested.add(delta)));
             repository.save(i);
         }
+    }
+
+    /** "RDB Nubank" ou "Caixinha Nu" com o Nubank conectado. Poupança e fundos podem não vir pela conexão. */
+    private static boolean coveredByOpenFinance(String name, List<String> connected) {
+        int space = name.indexOf(' ');
+        if (space < 0 || !List.of("RDB", "CDB", "LCI", "LCA", "Caixinha").contains(name.substring(0, space))) return false;
+        String bank = name.substring(space + 1).trim().toLowerCase(java.util.Locale.ROOT);
+        return !bank.isEmpty() && connected.stream().anyMatch(c -> c.contains(bank) || bank.contains(c));
     }
 
     /**

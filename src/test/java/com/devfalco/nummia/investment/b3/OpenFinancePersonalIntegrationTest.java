@@ -1,9 +1,11 @@
 package com.devfalco.nummia.investment.b3;
 
+import com.devfalco.nummia.investment.InvestmentService;
 import com.devfalco.nummia.investment.pluggy.PluggyClient;
 import com.devfalco.nummia.support.IntegrationTest;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.TestPropertySource;
@@ -12,6 +14,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import static com.devfalco.nummia.investment.b3.B3MovementTest.BUY;
 import static com.devfalco.nummia.investment.b3.B3MovementTest.movements;
@@ -36,6 +40,9 @@ class OpenFinancePersonalIntegrationTest extends IntegrationTest {
 
     @MockitoBean
     PluggyClient pluggy;
+
+    @Autowired
+    InvestmentService investments;
 
     @Test
     void onlyThePersonalAccountConnectsWithTheCode() throws Exception {
@@ -104,10 +111,31 @@ class OpenFinancePersonalIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].balance").value(130.0));
 
+        // Segundo banco: entra ao lado do primeiro, sem os CDBs já resgatados.
+        when(pluggy.getItem("codigo-banco")).thenReturn(new PluggyClient.Item("codigo-banco",
+                new PluggyClient.Connector(1, "Nubank", null, null), "UPDATED", "SUCCESS", null, null));
+        when(pluggy.listInvestments("codigo-banco")).thenReturn(List.of(cdb("cdb-1", "50", "ACTIVE"),
+                cdb("cdb-2", "0", "TOTAL_WITHDRAWAL")));
+        String bankId = JsonPath.read(postJson(token, "/api/open-finance/connections", "{\"itemId\":\"codigo-banco\"}")
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.investments").value(1))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        getJson(token, "/api/open-finance/connections").andExpect(jsonPath("$.length()").value(2));
+        getJson(token, "/api/investments/summary").andExpect(jsonPath("$.totalBalance").value(180.0));
+
+        // O extrato do banco conectado não cria o mesmo RDB de novo; o de outro banco cria.
+        String userId = JsonPath.read(getJson(token, "/api/users/me").andReturn().getResponse().getContentAsString(), "$.id");
+        investments.applyStatementMovements(UUID.fromString(userId),
+                Map.of("RDB Nubank", BigDecimal.TEN, "RDB Outro Banco", BigDecimal.ONE));
+        getJson(token, "/api/investments/summary").andExpect(jsonPath("$.totalBalance").value(181.0));
+        deleteReq(token, "/api/open-finance/connections/" + bankId).andExpect(status().isNoContent());
+
         // Desconectar não apaga a autorização no MeuPluggy: quem cuida dela é a própria pessoa.
         deleteReq(token, "/api/open-finance/connections/" + connectionId).andExpect(status().isNoContent());
         verify(pluggy, never()).deleteItem(any());
-        getJson(token, "/api/investments").andExpect(jsonPath("$.length()").value(0));
+        getJson(token, "/api/investments")
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].name").value("RDB Outro Banco"));
     }
 
     private void upload(String token, byte[] file) throws Exception {
@@ -126,5 +154,11 @@ class OpenFinancePersonalIntegrationTest extends IntegrationTest {
         return new PluggyClient.Investment(id, "FUNDO A", "ABCD11", "EQUITY", "REAL_ESTATE_FUND",
                 new BigDecimal(balance), null, null, BigDecimal.valueOf(quantity), null, null, null, null, null,
                 "ACTIVE", null, null);
+    }
+
+    private static PluggyClient.Investment cdb(String id, String balance, String status) {
+        return new PluggyClient.Investment(id, "CDB - NU FINANCEIRA S.A.", null, "FIXED_INCOME", "CDB",
+                new BigDecimal(balance), new BigDecimal(balance), null, BigDecimal.ONE, null, null,
+                BigDecimal.valueOf(115), "CDI", "2030-01-01", status, null, null);
     }
 }
