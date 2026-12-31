@@ -8,10 +8,14 @@ import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.util.UriUtils;
 
 import java.math.BigDecimal;
+import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -20,7 +24,7 @@ import java.util.function.Function;
 
 /**
  * Cliente da API da Pluggy (agregador de Open Finance): autenticação, connect token do widget,
- * itens (conexões) e investimentos.
+ * itens (conexões), investimentos, contas e lançamentos.
  *
  * @see <a href="https://docs.pluggy.ai">Documentação da Pluggy</a>
  */
@@ -51,6 +55,42 @@ public class PluggyClient {
                              BigDecimal quantity, BigDecimal annualRate, BigDecimal fixedAnnualRate,
                              BigDecimal rate, String rateType, String dueDate, String status,
                              String issuer, Institution institution) {
+    }
+
+    /** Conta corrente, conta da corretora (BANK) ou cartão (CREDIT). No cartão, balance é o limite usado. */
+    public record Account(String id, String type, String subtype, String name, String marketingName,
+                          String number, BigDecimal balance, String currencyCode, CreditData creditData) {
+    }
+
+    public record CreditData(String balanceCloseDate, String balanceDueDate, BigDecimal creditLimit) {
+    }
+
+    /**
+     * @param amount     o sinal muda entre conta e cartão; o sentido é dado por {@code type}
+     * @param date       instante em UTC
+     * @param type       DEBIT = saiu dinheiro (ou compra no cartão); CREDIT = entrou
+     * @param status     POSTED ou PENDING (fatura aberta, agendamento)
+     * @param categoryId categoria da Pluggy; pode não vir, conforme o plano
+     */
+    public record Transaction(String id, String description, BigDecimal amount, BigDecimal amountInAccountCurrency,
+                              String currencyCode, String date, String type, String status, String categoryId,
+                              PaymentData paymentData) {
+    }
+
+    public record PaymentData(Party payer, Party receiver) {
+    }
+
+    public record Party(String name, Document documentNumber) {
+    }
+
+    /** @param type CPF ou CNPJ */
+    public record Document(String type, String value) {
+    }
+
+    record AccountPage(List<Account> results) {
+    }
+
+    record TransactionPage(List<Transaction> results, String next) {
     }
 
     record AuthResponse(String apiKey) {
@@ -123,6 +163,27 @@ public class PluggyClient {
             all.addAll(result.results());
             if (result.totalPages() == null || page >= result.totalPages() || page >= 20) break;
             page++;
+        }
+        return all;
+    }
+
+    public List<Account> listAccounts(String itemId) {
+        AccountPage page = call(c -> c.get().uri("/accounts?itemId={id}", itemId).retrieve().body(AccountPage.class));
+        return page == null || page.results() == null ? List.of() : page.results();
+    }
+
+    /** Lançamentos de uma conta a partir da data. A Pluggy guarda até 12 meses. */
+    public List<Transaction> listTransactions(String accountId, LocalDate from) {
+        List<Transaction> all = new ArrayList<>();
+        String query = "?accountId=" + UriUtils.encode(accountId, StandardCharsets.UTF_8) + "&dateFrom=" + from;
+        for (int page = 0; page < 50 && query != null; page++) {
+            // "next" já vem pronto e codificado: só a parte da consulta é usada, sempre no mesmo endereço.
+            URI uri = URI.create(config.baseUrl() + "/v2/transactions" + query);
+            TransactionPage result = call(c -> c.get().uri(uri).retrieve().body(TransactionPage.class));
+            if (result == null || result.results() == null) break;
+            all.addAll(result.results());
+            int start = result.next() == null ? -1 : result.next().indexOf('?');
+            query = start < 0 ? null : result.next().substring(start);
         }
         return all;
     }

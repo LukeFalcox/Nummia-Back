@@ -53,6 +53,12 @@ final class CardPaymentDetector {
         return row.amount().signum() < 0 && !candidates.isEmpty() && INVOICE.matcher(text).find();
     }
 
+    /** Pagamento de fatura visto na conta do banco, haja ou não cartão cadastrado. */
+    static boolean isInvoicePayment(String description) {
+        String text = StatementParser.normalize(description);
+        return !NOT_CARD.matcher(text).find() && PAYMENT.matcher(text).find() && INVOICE.matcher(text).find();
+    }
+
     /** A outra conta: a citada na descrição, a única possível ou a usada da última vez; senão, nulo. */
     UUID counterpart(StatementParser.Row row) {
         String text = " " + StatementParser.normalize(row.description()) + " ";

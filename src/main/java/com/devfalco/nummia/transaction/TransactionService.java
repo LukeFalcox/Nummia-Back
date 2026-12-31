@@ -190,6 +190,13 @@ public class TransactionService {
     /** Grava vários lançamentos da mesma pessoa de uma vez (importação de extrato). */
     @Transactional
     public int createAll(UUID userId, String requestedPerson, List<TransactionRequest> requests) {
+        return createAll(userId, requestedPerson, requests, java.time.LocalDate.MIN).size();
+    }
+
+    /** @param alertsFrom lançamentos anteriores não geram aviso de orçamento */
+    @Transactional
+    public List<Transaction> createAll(UUID userId, String requestedPerson, List<TransactionRequest> requests,
+                                       java.time.LocalDate alertsFrom) {
         UUID person = people.resolve(userId, requestedPerson, null, currentPerson(userId));
         List<Transaction> created = requests.stream().map(req -> {
             Transaction t = new Transaction();
@@ -203,11 +210,12 @@ public class TransactionService {
         audit.log(userId, "TRANSACTIONS_IMPORTED", "Transaction", null, created.size() + " movimentações");
         // Um aviso de orçamento por categoria e mês basta.
         created.stream()
-                .filter(t -> t.getType() == TransactionType.EXPENSE && t.getCategory() != null)
+                .filter(t -> t.getType() == TransactionType.EXPENSE && t.getCategory() != null
+                        && !t.getDate().isBefore(alertsFrom))
                 .map(t -> new TransactionChangedEvent(userId, t.getCategory().getId(), t.getDate().withDayOfMonth(1)))
                 .distinct()
                 .forEach(events::publishEvent);
-        return created.size();
+        return created;
     }
 
     /** Quem está lançando; fora de uma requisição, o dono dos dados. */

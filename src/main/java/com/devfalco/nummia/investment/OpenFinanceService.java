@@ -152,7 +152,8 @@ public class OpenFinanceService {
         }
     }
 
-    private boolean personal(UUID userId) {
+    /** A conta que lê os próprios dados pelo MeuPluggy. */
+    public boolean personal(UUID userId) {
         return users.findById(userId).map(u -> properties.openFinance().isPersonal(u.getEmail())).orElse(false);
     }
 
