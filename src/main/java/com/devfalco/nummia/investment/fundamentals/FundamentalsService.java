@@ -1,5 +1,6 @@
 package com.devfalco.nummia.investment.fundamentals;
 
+import com.devfalco.nummia.config.NummiaProperties;
 import com.devfalco.nummia.investment.fundamentals.AssetFundamentals.Kind;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +32,7 @@ public class FundamentalsService {
     private static final String COMPANIES = "CIA_ABERTA/DOC/";
 
     private final CvmClient client;
+    private final NummiaProperties properties;
     private final AssetFundamentalsRepository repository;
     private final JsonMapper json;
     private final TransactionTemplate transaction;
@@ -41,6 +43,12 @@ public class FundamentalsService {
 
     public Optional<CompanyData> company(String ticker) {
         return find(ticker, Kind.COMPANY, CompanyData.class);
+    }
+
+    /** A primeira busca depois de instalar ainda não terminou. */
+    public boolean pending() {
+        return properties.fundamentals().enabled()
+                && (repository.lastCheck(Kind.FUND) == null || repository.lastCheck(Kind.COMPANY) == null);
     }
 
     private <T> Optional<T> find(String ticker, Kind kind, Class<T> type) {

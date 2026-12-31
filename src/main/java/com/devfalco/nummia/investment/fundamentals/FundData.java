@@ -10,6 +10,10 @@ import java.util.List;
  *
  * @param unitValue       valor patrimonial da cota
  * @param dividendYield12 soma dos rendimentos mensais (%) informados pelo fundo em 12 meses
+ * @param investors       público-alvo, como o fundo informa (INVESTIDORES EM GERAL...)
+ * @param term            Determinado ou Indeterminado
+ * @param administrationFee12 taxa de administração paga em 12 meses, em % do patrimônio
+ * @param lastIncome      rendimento por cota do último informe
  */
 public record FundData(
         String name,
@@ -25,7 +29,13 @@ public record FundData(
         BigDecimal dividendYield12,
         List<MonthValue> unitValueHistory,
         List<Slice> composition,
-        Properties properties
+        Properties properties,
+        String cnpj,
+        String investors,
+        String term,
+        LocalDate termEnd,
+        BigDecimal administrationFee12,
+        MonthValue lastIncome
 ) {
     public enum AssetKind { PROPERTIES, CREDIT, FUNDS, CASH, OTHER }
 

@@ -35,7 +35,8 @@ public record NummiaProperties(
         @Valid @NotNull News news,
         @Valid @NotNull Youtube youtube,
         @Valid @NotNull Crypto crypto,
-        @Valid @NotNull Fundamentals fundamentals
+        @Valid @NotNull Fundamentals fundamentals,
+        @Valid @NotNull Quotes quotes
 ) {
 
     /**
@@ -52,6 +53,13 @@ public record NummiaProperties(
      * @param enabled busca os arquivos uma vez por semana; desligado, a tela mostra o que já tem
      */
     public record Fundamentals(boolean enabled, @NotBlank String cvmUrl) {
+    }
+
+    /**
+     * Cotação de ações, FIIs e ETFs na brapi (plano grátis). Sem o token, a tela do ativo usa o preço
+     * da carteira.
+     */
+    public record Quotes(@NotNull String token, @NotBlank String baseUrl) {
     }
 
     /**

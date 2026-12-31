@@ -13,6 +13,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -35,6 +36,10 @@ final class FundReports {
     private static final double UNIT_VALUE_TOLERANCE = 0.02;
     /** Vários fundos preenchem outra conta neste campo; nenhum paga mais de 3% em um mês comum. */
     private static final double MAX_MONTHLY_YIELD = 0.03;
+    /** Taxa de administração do ano fora dessa faixa: o fundo informou em outra unidade ou só uma parte. */
+    private static final double[] YEARLY_FEE = {0.002, 0.03};
+    /** O rendimento por cota só vale se as duas contas (o % do mês e o total a distribuir) derem o mesmo. */
+    private static final double INCOME_TOLERANCE = 0.02;
     private static final int LARGEST_PROPERTIES = 5;
 
     private static final String[] PROPERTY_COLUMNS = {"Direitos_Bens_Imoveis", "Acoes_Sociedades_Atividades_FII",
@@ -43,10 +48,12 @@ final class FundReports {
             "Debentures"};
 
     private record General(YearMonth month, int version, String name, String segment, String management,
-                           String administrator, LocalDate start, boolean listed) {
+                           String administrator, LocalDate start, boolean listed, String investors, String term,
+                           LocalDate termEnd) {
     }
 
-    private record Month(int version, double netAssets, double units, double unitValue, Double yield, Integer holders) {
+    private record Month(int version, double netAssets, double units, double unitValue, Double yield, Integer holders,
+                         Double fee) {
     }
 
     private record Building(int version, LocalDate date, String name, double area, Double vacancy, double revenue) {
@@ -77,7 +84,8 @@ final class FundReports {
                 if (old == null || newer(month, version(row), old.month, old.version)) {
                     general.put(cnpj, new General(month, version(row), row.text("Nome_Fundo_Classe"),
                             row.text("Segmento_Atuacao"), row.text("Tipo_Gestao"), row.text("Nome_Administrador"),
-                            row.date("Data_Funcionamento"), row.text("Mercado_Negociacao_Bolsa").startsWith("S")));
+                            row.date("Data_Funcionamento"), row.text("Mercado_Negociacao_Bolsa").startsWith("S"),
+                            row.text("Publico_Alvo"), row.text("Prazo_Duracao"), row.date("Data_Prazo_Duracao")));
                 }
             });
         }
@@ -101,17 +109,20 @@ final class FundReports {
 
         Map<String, TreeMap<YearMonth, Month>> months = months(monthly);
         Map<String, List<Slice>> composition = composition(monthly, general);
+        Map<String, Double> payable = payable(monthly, general);
         Map<String, Properties> properties = quarterly == null ? Map.of() : properties(quarterly);
         Map<String, FundData> out = new TreeMap<>();
         owners.forEach((ticker, cnpj) -> {
             TreeMap<YearMonth, Month> all = months.get(cnpj);
             if (all == null) return;
-            out.put(ticker + "11", fund(general.get(cnpj), all, composition.get(cnpj), properties.get(cnpj)));
+            out.put(ticker + "11", fund(cnpj, general.get(cnpj), all, composition.get(cnpj), properties.get(cnpj),
+                    payable.get(cnpj)));
         });
         return out;
     }
 
-    private static FundData fund(General g, TreeMap<YearMonth, Month> all, List<Slice> composition, Properties properties) {
+    private static FundData fund(String cnpj, General g, TreeMap<YearMonth, Month> all, List<Slice> composition,
+                                 Properties properties, Double payable) {
         YearMonth last = all.lastKey();
         Month current = all.get(last);
         var year = all.tailMap(last.minusMonths(11));
@@ -123,7 +134,24 @@ final class FundReports {
         return new FundData(g.name, blankToNull(g.segment), blankToNull(g.management), blankToNull(g.administrator),
                 g.start, last.atEndOfMonth(), positive(current.netAssets, 2), positive(current.units, 0),
                 consistent(current) ? decimal(current.unitValue, 2) : null, current.holders,
-                yield > 0 ? decimal(yield, 2) : null, history, composition == null ? List.of() : composition, properties);
+                yield > 0 ? decimal(yield, 2) : null, history, composition == null ? List.of() : composition, properties,
+                cnpj, blankToNull(g.investors), blankToNull(g.term), g.termEnd, yearlyFee(year.values()),
+                lastIncome(last, current, all.get(last.minusMonths(1)), payable));
+    }
+
+    private static BigDecimal yearlyFee(Collection<Month> year) {
+        if (year.size() < 12 || year.stream().anyMatch(m -> m.fee == null || m.fee < 0)) return null;
+        double fee = year.stream().mapToDouble(Month::fee).sum();
+        return fee < YEARLY_FEE[0] || fee > YEARLY_FEE[1] ? null : decimal(fee * 100, 2);
+    }
+
+    /** O % do mês é sobre a cota do mês anterior. */
+    private static MonthValue lastIncome(YearMonth month, Month current, Month before, Double payable) {
+        if (before == null || !consistent(before) || !consistent(current) || current.yield == null
+                || current.yield <= 0 || current.yield > MAX_MONTHLY_YIELD || payable == null) return null;
+        double income = current.yield * before.unitValue;
+        if (Math.abs(payable / current.units / income - 1) > INCOME_TOLERANCE) return null;
+        return new MonthValue(month.toString(), decimal(income, 2));
     }
 
     private static boolean consistent(Month m) {
@@ -144,7 +172,8 @@ final class FundReports {
                 fund.put(month, new Month(version(row), row.numberOrZero("Patrimonio_Liquido"),
                         row.numberOrZero("Cotas_Emitidas"), row.numberOrZero("Valor_Patrimonial_Cotas"),
                         row.number("Percentual_Dividend_Yield_Mes"),
-                        holders == null || holders <= 0 ? null : holders.intValue()));
+                        holders == null || holders <= 0 ? null : holders.intValue(),
+                        row.number("Percentual_Despesas_Taxa_Administracao")));
             });
         }
         return out;
@@ -161,6 +190,22 @@ final class FundReports {
                 if (g == null || !g.month.equals(month(row)) || versions.getOrDefault(cnpj, 0) > version(row)) return;
                 versions.put(cnpj, version(row));
                 out.put(cnpj, slices(row));
+            });
+        }
+        return out;
+    }
+
+    /** Total de rendimentos a distribuir no último informe. */
+    private static Map<String, Double> payable(List<ZipFile> monthly, Map<String, General> general) throws IOException {
+        Map<String, Double> out = new HashMap<>();
+        Map<String, Integer> versions = new HashMap<>();
+        for (ZipFile zip : monthly) {
+            CvmTable.read(zip, "inf_mensal_fii_ativo_passivo", row -> {
+                String cnpj = cnpj(row);
+                General g = general.get(cnpj);
+                if (g == null || !g.month.equals(month(row)) || versions.getOrDefault(cnpj, 0) > version(row)) return;
+                versions.put(cnpj, version(row));
+                out.put(cnpj, row.numberOrZero("Rendimentos_Distribuir"));
             });
         }
         return out;

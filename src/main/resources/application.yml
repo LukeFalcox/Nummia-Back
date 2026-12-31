@@ -207,3 +207,9 @@ nummia:
     # false = não busca; a tela mostra o que já foi guardado.
     enabled: ${ASSET_FUNDAMENTALS_ENABLED:true}
     cvm-url: ${CVM_DATA_URL:https://dados.cvm.gov.br/dados/}
+
+  quotes:
+    # Cotação na tela do ativo (brapi, plano grátis). Sem o token, vale o preço da carteira.
+    # Como criar o token: docs/COTACOES.md.
+    token: ${BRAPI_TOKEN:}
+    base-url: ${BRAPI_URL:https://brapi.dev/api}

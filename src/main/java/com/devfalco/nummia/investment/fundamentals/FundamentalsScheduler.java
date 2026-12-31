@@ -30,8 +30,8 @@ public class FundamentalsScheduler {
     private final AssetFundamentalsRepository repository;
     private final NummiaProperties properties;
 
-    /** Confere a cada 6 horas; se a CVM falhar, é também o intervalo até tentar de novo. */
-    @Scheduled(initialDelayString = "PT3M", fixedDelayString = "PT6H")
+    /** Confere a cada hora; se a CVM falhar, é também o intervalo até tentar de novo. */
+    @Scheduled(initialDelayString = "PT1M", fixedDelayString = "PT1H")
     public void refresh() {
         if (!properties.fundamentals().enabled()) return;
         refresh(Kind.FUND, service::refreshFunds);

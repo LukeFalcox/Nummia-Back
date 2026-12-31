@@ -32,7 +32,8 @@ class CompanyReportsTest {
     private static CvmZips statements(String prefix) {
         CvmZips zip = new CvmZips();
         for (String s : List.of("_con", "_ind")) {
-            zip.table(prefix + "_cia_aberta_DRE" + s, DRE).table(prefix + "_cia_aberta_BPP" + s, BPP);
+            zip.table(prefix + "_cia_aberta_DRE" + s, DRE).table(prefix + "_cia_aberta_BPP" + s, BPP)
+                    .table(prefix + "_cia_aberta_DFC_MD" + s, DRE).table(prefix + "_cia_aberta_DFC_MI" + s, DRE);
         }
         return zip.table(prefix + "_cia_aberta_composicao_capital",
                 "CNPJ_CIA;DT_REFER;VERSAO;QT_ACAO_TOTAL_CAP_INTEGR;QT_ACAO_TOTAL_TESOURO");
@@ -77,6 +78,16 @@ class CompanyReportsTest {
                 .row("itr_cia_aberta_composicao_capital", cnpj, "2026-09-30", 1, shares, 0);
     }
 
+    private static void dividends(CvmZips zip, String prefix, String ref, String order, String start, String end, int paid) {
+        Object[][] accounts = {{"6.03.01", "Dividendos e juros sobre o capital próprio pagos", paid},
+                {"6.03.02", "Dividendos pagos a acionistas não controladores", -500},
+                {"6.03.03", "Captação de empréstimos", 900},
+                {"6.03.01.01", "Dividendos pagos", paid}};
+        for (Object[] a : accounts) {
+            zip.row(prefix + "_cia_aberta_DFC_MI_con", A, ref, 1, "REAL", "MIL", order, start, end, a[0], a[1], a[2]);
+        }
+    }
+
     private Map<String, CompanyData> parse() throws Exception {
         try (var f = registry.open(folder); var i = itr.open(folder); var d = dfp.open(folder)) {
             return CompanyReports.parse(List.of(f), List.of(i), List.of(d));
@@ -86,6 +97,9 @@ class CompanyReportsTest {
     @Test
     void addsTheLastTwelveMonths() throws Exception {
         company(A, "_con", 50_000, "1.8", "0");
+        dividends(itr, "itr", "2026-09-30", "ÚLTIMO", "2026-01-01", "2026-09-30", -40);
+        dividends(itr, "itr", "2026-09-30", "PENÚLTIMO", "2025-01-01", "2025-09-30", -20);
+        dividends(dfp, "dfp", "2025-12-31", "ÚLTIMO", "2025-01-01", "2025-12-31", -30);
         Map<String, CompanyData> all = parse();
         CompanyData c = all.get("ALF43");
         // 80 do ano + 90 até setembro - 70 até setembro do ano passado.
@@ -96,6 +110,8 @@ class CompanyReportsTest {
         assertThat(c.netMargin()).isEqualByComparingTo("10");
         assertThat(c.earningsPerShare()).isEqualByComparingTo("2");
         assertThat(c.bookValuePerShare()).isEqualByComparingTo("10");
+        // 30 do ano + 40 até setembro - 20 até setembro do ano passado, por 50 mil ações.
+        assertThat(c.dividendsPerShare12()).isEqualByComparingTo("1");
         assertThat(c.sector()).isEqualTo("Energia Elétrica");
         // A unit tem três ações.
         assertThat(all.get("ALF411").earningsPerShare()).isEqualByComparingTo("6");
