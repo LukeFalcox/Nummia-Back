@@ -1,0 +1,152 @@
+package com.devfalco.nummia.investment.fundamentals;
+
+import com.devfalco.nummia.investment.Investment;
+import com.devfalco.nummia.investment.InvestmentMovement;
+import com.devfalco.nummia.investment.InvestmentMovementRepository;
+import com.devfalco.nummia.investment.InvestmentRepository;
+import com.devfalco.nummia.investment.InvestmentSource;
+import com.devfalco.nummia.investment.InvestmentType;
+import com.devfalco.nummia.investment.fundamentals.AssetFundamentals.Kind;
+import com.devfalco.nummia.support.IntegrationTest;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class AssetDetailsIntegrationTest extends IntegrationTest {
+
+    private static final LocalDate TODAY = LocalDate.now();
+
+    @Autowired
+    private FundamentalsService service;
+    @Autowired
+    private AssetFundamentalsRepository repository;
+    @Autowired
+    private InvestmentRepository investments;
+    @Autowired
+    private InvestmentMovementRepository movements;
+
+    private String token;
+    private UUID userId;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        repository.deleteAll();
+        token = registerUser();
+        userId = UUID.fromString(JsonPath.read(getJson(token, "/api/users/me").andReturn().getResponse()
+                .getContentAsString(), "$.id"));
+        saveFund("100", TODAY.minusMonths(2));
+    }
+
+    private void saveFund(String unitValue, LocalDate date) {
+        service.save(Kind.FUND, Map.of("AAAA11", new FundData("Fundo A", "Logística", "Ativa", "Adm", null, date,
+                BigDecimal.TEN, BigDecimal.ONE, new BigDecimal(unitValue), 10, new BigDecimal("9.60"), List.of(), List.of(),
+                null)), FundData::referenceDate);
+    }
+
+    private UUID investment(InvestmentType type, String code, String name, String quantity, String balance) {
+        Investment i = new Investment();
+        i.setUserId(userId);
+        i.setSource(InvestmentSource.B3);
+        i.setType(type);
+        i.setCode(code);
+        i.setName(name);
+        i.setQuantity(quantity == null ? null : new BigDecimal(quantity));
+        i.setBalance(new BigDecimal(balance));
+        return investments.save(i).getId();
+    }
+
+    private void movement(LocalDate date, String kind, String quantity, String unitPrice, String amount) {
+        InvestmentMovement m = new InvestmentMovement();
+        m.setUserId(userId);
+        m.setDate(date);
+        m.setCredit(true);
+        m.setKind(kind);
+        m.setProduct("AAAA11 - FUNDO A");
+        m.setTicker("AAAA11");
+        m.setQuantity(new BigDecimal(quantity));
+        m.setUnitPrice(unitPrice == null ? null : new BigDecimal(unitPrice));
+        m.setAmount(amount == null ? null : new BigDecimal(amount));
+        movements.save(m);
+    }
+
+    private String url(UUID id) {
+        return "/api/investments/" + id + "/details";
+    }
+
+    @Test
+    void joinsThePortfolioPriceWithTheFundReport() throws Exception {
+        UUID id = investment(InvestmentType.EQUITY, "AAAA11", "FII A", "10", "900");
+        getJson(token, url(id)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.price").value(90))
+                .andExpect(jsonPath("$.priceToBook").value(0.9))
+                .andExpect(jsonPath("$.dividendYield.percent").value(9.6))
+                .andExpect(jsonPath("$.dividendYield.source").value("CVM"))
+                .andExpect(jsonPath("$.fund.name").value("Fundo A"));
+        // Cada pessoa só abre o que é dela.
+        getJson(registerUser(), url(id)).andExpect(status().isNotFound());
+        getJson(null, url(id)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void prefersWhatTheAssetReallyPaid() throws Exception {
+        UUID id = investment(InvestmentType.EQUITY, "AAAA11", "FII A", "10", "1000");
+        movement(TODAY.minusMonths(20), "transferencia - liquidacao", "10", "100", "1000");
+        for (int m = 0; m < 12; m++) movement(TODAY.minusMonths(m), "rendimento", "10", "0.70", "7");
+        // O mesmo pagamento em outra corretora não conta duas vezes no rendimento.
+        movement(TODAY, "rendimento", "5", "0.70", "3.50");
+        getJson(token, url(id))
+                .andExpect(jsonPath("$.dividendYield.percent").value(8.4))
+                .andExpect(jsonPath("$.dividendYield.source").value("MOVEMENTS"))
+                .andExpect(jsonPath("$.receivedLast12Months").value(87.5))
+                .andExpect(jsonPath("$.payments.length()").value(12))
+                .andExpect(jsonPath("$.payments[0].amount").value(10.5));
+    }
+
+    @Test
+    void hidesPriceToBookWhenTheReportIsFromBeforeASplit() throws Exception {
+        UUID id = investment(InvestmentType.EQUITY, "AAAA11", "FII A", "100", "5000");
+        movement(TODAY.minusDays(3), "desdobro", "50", null, null);
+        getJson(token, url(id)).andExpect(jsonPath("$.eventAfterReport").value(true))
+                .andExpect(jsonPath("$.priceToBook").doesNotExist());
+        // Sem a Movimentação, o preço fora de qualquer faixa razoável também acusa.
+        UUID other = investment(InvestmentType.EQUITY, "AAAA11", "FII A", "100", "1000");
+        movements.deleteAll();
+        getJson(token, url(other)).andExpect(jsonPath("$.eventAfterReport").value(false))
+                .andExpect(jsonPath("$.priceToBook").doesNotExist());
+    }
+
+    @Test
+    void showsCompaniesAndWhatHasNoPublicData() throws Exception {
+        service.save(Kind.COMPANY, Map.of("BETA3", new CompanyData("BETA S.A.", null, TODAY.minusMonths(1),
+                BigDecimal.TEN, null, BigDecimal.TEN, null, null, new BigDecimal("2"), new BigDecimal("10"), 1)),
+                CompanyData::referenceDate);
+        UUID stock = investment(InvestmentType.EQUITY, null, "BETA3F - BETA S.A.", "4", "80");
+        getJson(token, url(stock)).andExpect(jsonPath("$.ticker").value("BETA3"))
+                .andExpect(jsonPath("$.priceToEarnings").value(10))
+                .andExpect(jsonPath("$.priceToBook").value(2))
+                .andExpect(jsonPath("$.company.name").value("BETA S.A."));
+        UUID bond = investment(InvestmentType.FIXED_INCOME, null, "CDB Banco X", null, "80");
+        getJson(token, url(bond)).andExpect(status().isOk()).andExpect(jsonPath("$.ticker").doesNotExist())
+                .andExpect(jsonPath("$.investment.name").value("CDB Banco X"));
+    }
+
+    @Test
+    void neverGoesBackToAnOlderReport() {
+        saveFund("50", TODAY.minusMonths(5));
+        assertThat(service.fund("AAAA11").orElseThrow().unitValue()).isEqualByComparingTo("100");
+        saveFund("110", TODAY.minusMonths(1));
+        assertThat(service.fund("AAAA11").orElseThrow().unitValue()).isEqualByComparingTo("110");
+        assertThat(repository.count()).isEqualTo(1);
+    }
+}

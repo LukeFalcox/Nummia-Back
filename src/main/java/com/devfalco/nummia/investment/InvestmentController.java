@@ -1,5 +1,6 @@
 package com.devfalco.nummia.investment;
 
+import com.devfalco.nummia.investment.dto.AssetDetailsResponse;
 import com.devfalco.nummia.investment.dto.B3ImportResponse;
 import com.devfalco.nummia.investment.dto.InvestmentIncomeResponse;
 import com.devfalco.nummia.investment.dto.InvestmentRequest;
@@ -38,6 +39,7 @@ public class InvestmentController {
 
     private final InvestmentService service;
     private final InvestmentIncomeService income;
+    private final AssetDetailsService details;
     private final CurrentUser currentUser;
 
     @GetMapping
@@ -55,6 +57,12 @@ public class InvestmentController {
     @GetMapping("/income")
     public InvestmentIncomeResponse income() {
         return income.income(currentUser.dataOwnerId());
+    }
+
+    @Operation(summary = "Um investimento com P/VP, P/L, rendimento e os dados do fundo ou da empresa (CVM)")
+    @GetMapping("/{id}/details")
+    public AssetDetailsResponse details(@PathVariable UUID id) {
+        return details.details(currentUser.dataOwnerId(), id);
     }
 
     @Operation(summary = "Lança um investimento à mão")
