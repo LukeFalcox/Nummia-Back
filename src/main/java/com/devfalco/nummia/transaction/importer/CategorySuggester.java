@@ -70,8 +70,23 @@ final class CategorySuggester {
     }
 
     UUID suggest(CategoryType type, String description) {
+        return suggest(type, description, null, null);
+    }
+
+    /**
+     * @param merchant loja ou pessoa citada na descrição: vale a categoria já usada para ela, mesmo
+     *                 com outro texto em volta (o extrato em arquivo e o automático escrevem diferente)
+     * @param hint     nome da categoria padrão para quando nada mais servir
+     */
+    UUID suggest(CategoryType type, String description, String merchant, String hint) {
         UUID used = history.get(historyKey(type, description));
         if (used != null) return used;
+        String name = StatementParser.normalize(merchant);
+        if (name.length() >= 5) {
+            for (var e : history.entrySet()) {
+                if (e.getKey().startsWith(type + ":") && e.getKey().contains(name)) return e.getValue();
+            }
+        }
         String text = " " + StatementParser.normalize(description) + " ";
         for (var entry : KEYWORDS.entrySet()) {
             if (text.contains(entry.getKey())) {
@@ -79,6 +94,8 @@ final class CategorySuggester {
                 if (id != null) return id;
             }
         }
+        UUID hinted = hint == null ? null : byName.get(type + ":" + StatementParser.normalize(hint));
+        if (hinted != null) return hinted;
         UUID other = byName.get(type + ":" + (type == CategoryType.EXPENSE ? "outras despesas" : "outras receitas"));
         if (other != null) return other;
         List<Category> list = byType.get(type);

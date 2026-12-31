@@ -180,6 +180,22 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
             order by t.date desc, t.createdAt desc""")
     List<Transaction> findTransfers(UUID userId, UUID accountId, LocalDate from, LocalDate to);
 
+    /** Dia do último lançamento da conta até a data (parcelas futuras ficam de fora). */
+    @Query("""
+            select max(t.date) from Transaction t
+            where t.userId = :userId and t.date <= :until
+              and (t.account.id = :accountId or t.destinationAccount.id = :accountId)""")
+    Optional<LocalDate> findLastDate(UUID userId, UUID accountId, LocalDate until);
+
+    /** Receitas ou despesas de um valor exato no período, em qualquer conta. */
+    @EntityGraph(attributePaths = {"account", "category"})
+    @Query("""
+            select t from Transaction t
+            where t.userId = :userId and t.type = :type and t.amount = :amount and t.date between :from and :to
+            order by t.date""")
+    List<Transaction> findByAmountAndPeriod(UUID userId, TransactionType type, BigDecimal amount,
+                                            LocalDate from, LocalDate to);
+
     /** Receitas e despesas mais recentes com categoria (para sugerir categorias ao importar). */
     @EntityGraph(attributePaths = {"category"})
     @Query("""

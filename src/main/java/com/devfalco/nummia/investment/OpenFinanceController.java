@@ -6,6 +6,7 @@ import com.devfalco.nummia.investment.dto.ConnectionResponse;
 import com.devfalco.nummia.investment.dto.OpenFinanceStatusResponse;
 import com.devfalco.nummia.investment.dto.RegisterConnectionRequest;
 import com.devfalco.nummia.security.CurrentUser;
+import com.devfalco.nummia.transaction.importer.BankFeedService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -30,6 +31,7 @@ import java.util.UUID;
 public class OpenFinanceController {
 
     private final OpenFinanceService service;
+    private final BankFeedService feeds;
     private final CurrentUser currentUser;
 
     @Operation(summary = "Se o Open Finance está ligado e se o plano permite mais uma conexão")
@@ -56,10 +58,12 @@ public class OpenFinanceController {
         return service.register(currentUser.dataOwnerId(), request.itemId().trim(), request.connectionId());
     }
 
-    @Operation(summary = "Atualiza os investimentos da conexão")
+    @Operation(summary = "Atualiza os investimentos da conexão e os extratos automáticos dela")
     @PostMapping("/connections/{id}/sync")
     public ConnectionResponse sync(@PathVariable UUID id) {
-        return service.sync(currentUser.dataOwnerId(), id);
+        ConnectionResponse synced = service.sync(currentUser.dataOwnerId(), id);
+        feeds.syncConnection(id);
+        return synced;
     }
 
     @Operation(summary = "Desconecta a instituição e apaga os investimentos trazidos por ela")

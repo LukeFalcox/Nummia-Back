@@ -68,7 +68,7 @@ public class StatementImportService {
         }
         StatementParser.Result parsed = StatementParser.parse(file);
 
-        CategorySuggester suggester = new CategorySuggester(activeCategories(userId), categoryHistory(userId));
+        CategorySuggester suggester = suggesterFor(userId);
         DuplicateIndex duplicates = duplicates(userId, accountId, parsed.rows());
         LocalDate today = LocalDate.now();
         InvestmentMovementDetector investmentMoves = new InvestmentMovementDetector(account);
@@ -133,12 +133,16 @@ public class StatementImportService {
         return new ImportResult(created, request.items().size() - entries.size());
     }
 
+    CategorySuggester suggesterFor(UUID userId) {
+        return new CategorySuggester(activeCategories(userId), categoryHistory(userId));
+    }
+
     private List<Category> activeCategories(UUID userId) {
         return categories.findByUserIdOrderByTypeAscNameAsc(userId).stream().filter(c -> !c.isArchived()).toList();
     }
 
     private Map<String, UUID> categoryHistory(UUID userId) {
-        Map<String, UUID> history = new HashMap<>();
+        Map<String, UUID> history = new LinkedHashMap<>();
         for (Transaction t : transactions.findCategorized(userId, PageRequest.of(0, HISTORY_SIZE))) {
             if (t.getCategory().isArchived()) continue;
             history.putIfAbsent(CategorySuggester.historyKey(t.getCategory().getType(), t.getDescription()),

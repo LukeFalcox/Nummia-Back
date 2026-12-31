@@ -22,7 +22,12 @@ public final class OwnMoneyDetector {
      * CNPJ na outra ponta é uma empresa, mesmo com o nome da pessoa (MEI): o que ela paga à pessoa é
      * receita, e o que recebe é pagamento.
      */
-    private static final Pattern COMPANY = Pattern.compile("\\b\\d{2}\\.?\\d{3}\\.?\\d{3}/\\d{4}-?\\d{2}\\b");
+    private static final Pattern COMPANY = Pattern.compile("\\b\\d{2}\\.?\\d{3}\\.?\\d{3}/\\d{4}-?\\d{2}\\b"
+            // Razão social de MEI: começa pela raiz do CNPJ ("12.345.678 ANA SOUZA").
+            + "|(?<![\\d.])\\d{2}\\.\\d{3}\\.\\d{3}(?![\\d./-])");
+    /** Extrato da corretora: compra e venda de ativos. Rendimentos e dividendos são receita. */
+    private static final Pattern TRADE = Pattern.compile(
+            "\\b(operacoes em bolsa|(compra|venda) (de )?tesouro direto|resgate de renda variavel)\\b");
     private static final String CRYPTO = " de (criptomoedas?|criptoativos?|cripto|bitcoin)\\b";
     private static final Pattern CRYPTO_BUY = Pattern.compile("\\bcompra" + CRYPTO);
     private static final Pattern CRYPTO_SELL = Pattern.compile("\\bvenda" + CRYPTO);
@@ -41,9 +46,25 @@ public final class OwnMoneyDetector {
     public Reason detect(String description, boolean outgoing) {
         if (InvestmentMovementDetector.product(description, outgoing) != null) return Reason.INVESTMENT;
         String text = StatementParser.normalize(description);
+        if (TRADE.matcher(text).find()) return Reason.INVESTMENT;
         if ((outgoing ? CRYPTO_BUY : CRYPTO_SELL).matcher(text).find()) return Reason.INVESTMENT;
         if (!outgoing && CARD_CREDIT.matcher(text).find()) return Reason.CARD_CREDIT;
         return isOwnTransfer(text) ? Reason.OWN_TRANSFER : null;
+    }
+
+    /** Pix, TED ou transferência, para qualquer pessoa. */
+    static boolean isTransfer(String description) {
+        String text = StatementParser.normalize(description);
+        return TRANSFER.matcher(text).find() || text.contains("retirada em c/c");
+    }
+
+    static boolean isCompany(String description) {
+        return COMPANY.matcher(StatementParser.normalize(description)).find();
+    }
+
+    /** "Pix no crédito" visto na conta. */
+    static boolean isCardCredit(String description) {
+        return CARD_CREDIT.matcher(StatementParser.normalize(description)).find();
     }
 
     /**
