@@ -31,6 +31,7 @@ public class InvestmentService {
 
     private final InvestmentRepository repository;
     private final InvestmentIncomeService income;
+    private final CryptoPriceService crypto;
 
     @Transactional(readOnly = true)
     public List<InvestmentResponse> list(UUID userId) {
@@ -220,13 +221,20 @@ public class InvestmentService {
         return s.length() <= max ? s : s.substring(0, max);
     }
 
-    private static void apply(Investment i, InvestmentRequest req) {
+    private void apply(Investment i, InvestmentRequest req) {
         i.setName(req.name().trim());
         i.setType(req.type());
         i.setSubtype(blankToNull(req.subtype()));
         i.setInstitution(blankToNull(req.institution()));
         i.setCode(blankToNull(req.code()));
-        i.setBalance(req.balance());
+        i.setQuantity(req.quantity());
+        BigDecimal quoted = crypto.value(i);
+        if (quoted == null && req.balance() == null) {
+            throw new BusinessException(req.type() == InvestmentType.CRYPTO && req.quantity() != null
+                    ? "Não encontramos a cotação dessa moeda agora. Confira o código (ex.: BTC) ou informe o saldo em reais."
+                    : "Informe o saldo atual.");
+        }
+        i.setBalance(quoted != null ? quoted : req.balance());
         i.setInvestedAmount(req.investedAmount());
         i.setAnnualRate(req.annualRate());
         i.setRateType(blankToNull(req.rateType()));

@@ -33,8 +33,17 @@ public record NummiaProperties(
         @Valid @NotNull OpenFinance openFinance,
         @Valid @NotNull Whatsapp whatsapp,
         @Valid @NotNull News news,
-        @Valid @NotNull Youtube youtube
+        @Valid @NotNull Youtube youtube,
+        @Valid @NotNull Crypto crypto
 ) {
+
+    /**
+     * Cotação das criptomoedas em reais, dos dados públicos do Mercado Bitcoin (sem chave e sem custo).
+     *
+     * @param enabled atualiza os saldos sozinho; desligado, o saldo é o que a pessoa digitou
+     */
+    public record Crypto(boolean enabled, @NotBlank String baseUrl) {
+    }
 
     /**
      * Notícias de investimentos, dos feeds RSS dos veículos.

@@ -177,6 +177,11 @@ nummia:
     max-replies-per-month: ${WHATSAPP_MAX_REPLIES_PER_MONTH:900}
     max-replies-per-user-per-month: ${WHATSAPP_MAX_REPLIES_PER_USER:100}
 
+  crypto:
+    # Cotação das criptomoedas lançadas com quantidade (API pública do Mercado Bitcoin, sem chave).
+    enabled: ${CRYPTO_PRICES_ENABLED:true}
+    base-url: ${CRYPTO_PRICES_URL:https://api.mercadobitcoin.net/api/v4}
+
   news:
     # Notícias da aba Investimentos (RSS dos veículos, sem chave e sem custo). false = não busca nem avisa.
     enabled: ${INVESTMENT_NEWS_ENABLED:true}
