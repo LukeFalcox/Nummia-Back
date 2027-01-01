@@ -250,7 +250,8 @@ public class AnalysisService {
         }
 
         for (GoalResponse g : goals.list(userId, GoalStatus.ACTIVE)) {
-            if (g.monthlyAmountNeeded() != null && summary.result().signum() > 0
+            // A meta ligada aos investimentos é acompanhada em Metas, não com a sobra do banco.
+            if (!g.linkedToInvestments() && g.monthlyAmountNeeded() != null && summary.result().signum() > 0
                     && g.monthlyAmountNeeded().compareTo(summary.result()) > 0) {
                 result.add(new Recommendation("GOAL_AT_RISK", Severity.WARNING, "Meta em risco: " + g.name(),
                         "Para atingir \"%s\" no prazo você precisa guardar R$ %s por mês, acima da sobra atual de R$ %s."

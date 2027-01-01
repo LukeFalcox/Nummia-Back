@@ -17,12 +17,13 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
 
     /**
      * O mesmo que {@link Transaction#isOutsideTotals()}, para as consultas: vale o que a pessoa disse;
-     * se ninguém disse, a receita de investimentos fica fora.
+     * se ninguém disse, a receita de investimentos e tudo da corretora ficam fora.
      */
     String OUTSIDE_TOTALS = " " + """
             coalesce(t.ownMoney, case
-                when t.type <> com.devfalco.nummia.transaction.TransactionType.INCOME then false
+                when t.type = com.devfalco.nummia.transaction.TransactionType.TRANSFER then false
                 when t.account.type = com.devfalco.nummia.account.AccountType.INVESTMENT then true
+                when t.type <> com.devfalco.nummia.transaction.TransactionType.INCOME then false
                 when exists (select 1 from Category ic where ic = t.category
                     and lower(ic.name) = '""" + Transaction.INVESTMENT_CATEGORY + "') then true else false end)";
 
@@ -134,9 +135,15 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
     List<Transaction> findByTypeAndPeriod(UUID userId, TransactionType type, LocalDate from, LocalDate to);
 
     @EntityGraph(attributePaths = {"account", "destinationAccount", "category"})
-    /** Mais recentes até a data (parcelas futuras ficam de fora). */
+    /** Mais recentes do dia a dia (ver TransactionFilter.daily) até a data; parcelas futuras ficam de fora. */
     @Query("""
             select t from Transaction t where t.userId = :userId and t.date <= :until
+              and """ + OUTSIDE_TOTALS + """
+               = false
+              and (t.type <> com.devfalco.nummia.transaction.TransactionType.TRANSFER
+                   or t.account.type <> com.devfalco.nummia.account.AccountType.INVESTMENT
+                   and not exists (select 1 from FinancialAccount d where d = t.destinationAccount
+                       and d.type = com.devfalco.nummia.account.AccountType.INVESTMENT))
               and (:#{#who.all()} = true or (:#{#who.shared()} = true and t.personId is null)
                    or t.personId = :#{#who.id()})
             order by t.date desc, t.createdAt desc""")

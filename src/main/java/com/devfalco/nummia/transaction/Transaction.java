@@ -108,13 +108,15 @@ public class Transaction extends BaseEntity {
 
     /**
      * Fica no extrato e no saldo da conta, mas não entra nas receitas nem nas despesas. Vale o que a
-     * pessoa disse; se ninguém disse, a receita de investimentos (rendimentos, dividendos e o que cai
-     * na conta da corretora) fica fora, porque é acompanhada na aba Investimentos.
-     * A mesma regra para as consultas está em {@link TransactionRepository#OUTSIDE_TOTALS}.
+     * pessoa disse; se ninguém disse, ficam fora a receita de investimentos (rendimentos, dividendos)
+     * e tudo da conta da corretora, que é assunto da aba Investimentos.
+     * A mesma regra para as consultas está em {@link TransactionRepository#OUTSIDE_TOTALS} e em
+     * {@link TransactionSpecifications}.
      */
     public boolean isOutsideTotals() {
+        if (type == TransactionType.TRANSFER) return false;
         if (ownMoney != null) return ownMoney;
-        return type == TransactionType.INCOME && (account.getType() == AccountType.INVESTMENT
-                || category != null && INVESTMENT_CATEGORY.equalsIgnoreCase(category.getName()));
+        return account.getType() == AccountType.INVESTMENT || type == TransactionType.INCOME
+                && category != null && INVESTMENT_CATEGORY.equalsIgnoreCase(category.getName());
     }
 }

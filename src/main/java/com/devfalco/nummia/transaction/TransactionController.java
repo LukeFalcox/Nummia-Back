@@ -54,10 +54,11 @@ public class TransactionController {
             @RequestParam(required = false) Boolean recurring,
             @RequestParam(required = false) String search,
             @RequestParam(defaultValue = "ALL") PersonFilter person,
+            @RequestParam(defaultValue = "false") boolean daily,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         var filter = new TransactionFilter(from, to, type, accountId, categoryId, minAmount, maxAmount, recurring,
-                search, person);
+                search, person, daily);
         var pageable = PageRequest.of(Math.max(page, 0), Math.clamp(size, 1, 100),
                 Sort.by(Sort.Order.desc("date"), Sort.Order.desc("createdAt")));
         return service.search(currentUser.dataOwnerId(), filter, pageable);
@@ -72,8 +73,9 @@ public class TransactionController {
             @RequestParam(required = false) UUID accountId,
             @RequestParam(required = false) UUID categoryId,
             @RequestParam(required = false) String search,
-            @RequestParam(defaultValue = "ALL") PersonFilter person) {
-        var filter = new TransactionFilter(from, to, type, accountId, categoryId, null, null, null, search, person);
+            @RequestParam(defaultValue = "ALL") PersonFilter person,
+            @RequestParam(defaultValue = "false") boolean daily) {
+        var filter = new TransactionFilter(from, to, type, accountId, categoryId, null, null, null, search, person, daily);
         return download(service.exportCsv(currentUser.dataOwnerId(), filter), "csv",
                 new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8));
     }
@@ -87,8 +89,9 @@ public class TransactionController {
             @RequestParam(required = false) UUID accountId,
             @RequestParam(required = false) UUID categoryId,
             @RequestParam(required = false) String search,
-            @RequestParam(defaultValue = "ALL") PersonFilter person) {
-        var filter = new TransactionFilter(from, to, type, accountId, categoryId, null, null, null, search, person);
+            @RequestParam(defaultValue = "ALL") PersonFilter person,
+            @RequestParam(defaultValue = "false") boolean daily) {
+        var filter = new TransactionFilter(from, to, type, accountId, categoryId, null, null, null, search, person, daily);
         return download(service.exportXlsx(currentUser.dataOwnerId(), filter), "xlsx",
                 org.springframework.http.MediaType.parseMediaType(XLSX));
     }
