@@ -28,6 +28,7 @@ Nunca coloque essas chaves no código: o repositório é público.
 Com o banco já conectado, abra **Contas e cartões > Extratos automáticos > Escolher contas**, confira em que conta do Nummia cada extrato vai cair e ligue. Dá para trazer até 12 meses.
 
 - O que já veio por OFX, CSV ou foi digitado é reconhecido por data, valor e texto, e não se repete. O que você apagar no Nummia não volta.
+- A tela sugere a conta que já tem esses lançamentos, mesmo que o nome dela não diga o banco. Escolher "Criar conta" quando o extrato já foi importado em outra conta deixa tudo em dobro: para desfazer, use **Desligar e apagar** e ligue de novo na conta certa.
 - Transferência para si, aplicação, resgate e compra de ações ficam fora de receitas e despesas, como na importação de arquivo.
 - Pagamento de fatura vira transferência da conta para o cartão. Os que já estavam como despesa também viram, porque as compras passam a vir no cartão.
 - Compras da fatura aberta podem mudar de valor ou sumir até o banco confirmar; o Nummia acompanha.

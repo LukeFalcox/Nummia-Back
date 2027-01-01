@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -59,6 +60,9 @@ public class BankFeedService {
     private static final int REREAD_DAYS = 60;
     /** Ao ligar numa conta que já tem lançamentos, volta alguns dias para emendar com o que já existe. */
     private static final int OVERLAP_DAYS = 5;
+    /** Para reconhecer a conta que já tem o extrato importado. */
+    private static final int COMPARE_DAYS = 90;
+    private static final int MIN_SAME = 3;
 
     private static final Pattern BROKER = Pattern.compile(
             "\\b(xp|rico|clear|btg|nuinvest|agora|genial|toro|avenue|warren|orama|corretora|ctvm|dtvm|investimentos)\\b");
@@ -88,14 +92,14 @@ public class BankFeedService {
                 }
             }
         }
-        return describe(userId);
+        return describe(userId, true);
     }
 
     /** Liga as contas escolhidas e já traz os lançamentos. */
     public SyncResult activate(UUID userId, ActivateRequest request) {
         checkAvailable(userId);
         Map<UUID, Suggestion> suggestions = new HashMap<>();
-        describe(userId).forEach(f -> suggestions.put(f.id(), f.suggestion()));
+        describe(userId, false).forEach(f -> suggestions.put(f.id(), f.suggestion()));
         LocalDate oldest = today().minusMonths(MAX_MONTHS);
 
         List<Activation> chosen = new ArrayList<>();
@@ -291,7 +295,8 @@ public class BankFeedService {
                 .orElseThrow(() -> new BusinessException("O MeuPluggy não devolveu esta conta. Atualize a conexão e tente de novo."));
     }
 
-    private List<FeedResponse> describe(UUID userId) {
+    /** @param compare consulta a Pluggy para achar a conta que já tem estes lançamentos */
+    private List<FeedResponse> describe(UUID userId, boolean compare) {
         List<BankFeed> all = feeds.findByUserIdOrderByCreatedAtAsc(userId);
         Map<UUID, String> institutions = connections.findByUserIdOrderByCreatedAtAsc(userId).stream()
                 .collect(Collectors.toMap(OpenFinanceConnection::getId, OpenFinanceConnection::getInstitution));
@@ -314,7 +319,7 @@ public class BankFeedService {
                                 && o.getConnectionId().equals(f.getConnectionId()) && o.getKind() == f.getKind()
                                 && Objects.equals(o.getNumber(), f.getNumber())
                                 && o.getBalance() != null && o.getBalance().signum() != 0);
-                        suggestion = suggest(userId, f, institution, mine, taken, emptyTwin);
+                        suggestion = suggest(userId, f, institution, mine, taken, emptyTwin, compare);
                         if (suggestion.accountId() != null && !emptyTwin) taken.add(suggestion.accountId());
                     }
                     return new FeedResponse(f.getId(), f.getConnectionId(), institution, f.getName(), f.getNumber(),
@@ -324,19 +329,59 @@ public class BankFeedService {
     }
 
     private Suggestion suggest(UUID userId, BankFeed f, String institution, List<FinancialAccount> mine,
-                               Set<UUID> taken, boolean emptyTwin) {
+                               Set<UUID> taken, boolean emptyTwin, boolean compare) {
         boolean card = f.getKind() == BankFeed.Kind.CREDIT;
         String bank = bankWord(institution);
-        FinancialAccount same = mine.stream()
-                .filter(a -> !a.isArchived() && !taken.contains(a.getId()) && (a.getType() == AccountType.CREDIT_CARD) == card)
-                .filter(a -> mentions(a.getInstitution(), bank) || mentions(a.getName(), bank))
-                .min(Comparator.comparing(a -> a.getType() != AccountType.CHECKING)).orElse(null);
+        List<FinancialAccount> candidates = mine.stream().filter(a -> !a.isArchived() && !taken.contains(a.getId())
+                && (a.getType() == AccountType.CREDIT_CARD) == card).toList();
+        // O nome pode não dizer o banco ("Conta bancária"): os lançamentos já importados dizem.
+        FinancialAccount same = compare && !emptyTwin ? sameTransactions(userId, f, candidates) : null;
+        if (same == null) {
+            same = candidates.stream()
+                    .filter(a -> mentions(a.getInstitution(), bank) || mentions(a.getName(), bank))
+                    .min(Comparator.comparing(a -> a.getType() != AccountType.CHECKING)).orElse(null);
+        }
         AccountType type = card ? AccountType.CREDIT_CARD
                 : BROKER.matcher(StatementParser.normalize(institution)).find() ? AccountType.INVESTMENT
                 : AccountType.CHECKING;
         String name = truncate(card ? "Cartão " + institution : institution, 60);
         return new Suggestion(!emptyTwin, same == null ? null : same.getId(), name, type,
                 same == null ? today().minusMonths(MAX_MONTHS) : startFor(userId, same.getId()));
+    }
+
+    /** A conta em que já está pelo menos metade do extrato do banco, no período que ela cobre. */
+    private FinancialAccount sameTransactions(UUID userId, BankFeed f, List<FinancialAccount> candidates) {
+        LocalDate today = today(), from = today.minusDays(COMPARE_DAYS);
+        Map<FinancialAccount, List<Transaction>> existing = new LinkedHashMap<>();
+        for (FinancialAccount a : candidates) {
+            Map<UUID, Transaction> found = new LinkedHashMap<>();
+            transactions.findByAccountAndPeriod(userId, a.getId(), from, today).forEach(t -> found.put(t.getId(), t));
+            transactions.findTransfers(userId, a.getId(), from, today).forEach(t -> found.put(t.getId(), t));
+            if (found.size() >= MIN_SAME) existing.put(a, List.copyOf(found.values()));
+        }
+        if (existing.isEmpty()) return null;
+        List<BankFeedRow> rows;
+        try {
+            rows = pluggy.listTransactions(f.getExternalId(), from).stream().map(t -> BankFeedRow.from(t, null))
+                    .filter(Objects::nonNull).filter(r -> !r.pending()).toList();
+        } catch (BusinessException e) {
+            log.warn("Não foi possível comparar o extrato {}: {}", f.getId(), e.getMessage());
+            return null;
+        }
+        FinancialAccount best = null;
+        int most = MIN_SAME - 1;
+        for (var e : existing.entrySet()) {
+            LocalDate first = e.getValue().stream().map(Transaction::getDate).min(Comparator.naturalOrder()).orElseThrow();
+            LocalDate last = e.getValue().stream().map(Transaction::getDate).max(Comparator.naturalOrder()).orElseThrow();
+            List<BankFeedRow> covered = rows.stream()
+                    .filter(r -> !r.date().isBefore(first) && !r.date().isAfter(last)).toList();
+            int same = new BankFeedMatcher(e.getKey().getId(), e.getValue()).match(covered, Set.of()).size();
+            if (same > most && same * 2 >= covered.size()) {
+                best = e.getKey();
+                most = same;
+            }
+        }
+        return best;
     }
 
     /** Emenda com o último lançamento da conta; sem nenhum, os 12 meses. */
