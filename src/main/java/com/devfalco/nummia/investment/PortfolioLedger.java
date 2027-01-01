@@ -76,10 +76,15 @@ final class PortfolioLedger {
     }
 
     static Map<String, Holding> replay(List<InvestmentMovement> all) {
+        return replay(all, LocalDate.MAX);
+    }
+
+    /** A carteira como estava no fim do dia {@code until}. */
+    static Map<String, Holding> replay(List<InvestmentMovement> all, LocalDate until) {
         Map<String, Holding> holdings = new TreeMap<>();
         TreeMap<LocalDate, List<InvestmentMovement>> days = new TreeMap<>();
         for (InvestmentMovement m : all) {
-            if (m.getTicker() != null && m.getQuantity() != null && !isIncome(m)) {
+            if (m.getTicker() != null && m.getQuantity() != null && !isIncome(m) && !m.getDate().isAfter(until)) {
                 days.computeIfAbsent(m.getDate(), d -> new java.util.ArrayList<>()).add(m);
             }
         }

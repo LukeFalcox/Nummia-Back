@@ -13,6 +13,7 @@ import java.util.List;
  * @param last12Months   total dos últimos 12 meses
  * @param months         total de cada um dos últimos 12 meses do calendário, do mais antigo ao mais novo
  * @param forecast       estimativa dos próximos meses (vazia se não há base ou se a planilha está velha)
+ * @param history        investido e proventos acumulados no fim de cada mês, desde a primeira movimentação
  */
 public record InvestmentIncomeResponse(
         LocalDate from,
@@ -21,9 +22,25 @@ public record InvestmentIncomeResponse(
         BigDecimal last12Months,
         List<MonthIncome> months,
         List<AssetIncome> assets,
-        List<MonthForecast> forecast
+        List<MonthForecast> forecast,
+        History history
 ) {
     public record MonthIncome(String month, BigDecimal amount) {
+    }
+
+    /**
+     * Só ativos negociados em bolsa, os únicos com custo conhecido.
+     *
+     * @param excluded ativos fora das contas, porque a planilha não mostra todo o histórico deles
+     */
+    public record History(List<MonthHistory> months, List<String> excluded) {
+    }
+
+    /**
+     * @param invested custo do que estava em carteira no fim do mês (uma venda diminui)
+     * @param income   soma dos proventos recebidos até o fim do mês
+     */
+    public record MonthHistory(String month, BigDecimal invested, BigDecimal income) {
     }
 
     /** @param assets quanto cada ativo deve pagar no mês, do maior para o menor */
