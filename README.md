@@ -87,7 +87,7 @@ account/       contas financeiras e cartões, saldo calculado
 category/      categorias de receita/despesa (14 padrão criadas no cadastro)
 transaction/   receitas, despesas e transferências, filtros e paginação
 budget/        orçamento mensal por categoria (OK / WARNING / EXCEEDED)
-goal/          metas financeiras, aportes/resgates, valor mensal necessário
+goal/          metas financeiras, aportes/resgates, valor mensal necessário; diário de aportes (plano de cada mês)
 dashboard/     indicadores consolidados para a tela inicial
 analysis/      Agente de Análise e Planejamento (regras de negócio)
 assistant/     Agente Financeiro (chat) + integração com o serviço de IA
@@ -119,6 +119,7 @@ Todos sob `/api`, autenticados com `Authorization: Bearer <accessToken>` (exceto
 | Movimentações | `GET /transactions?from&to&type&accountId&categoryId&minAmount&maxAmount&recurring&search&page&size`, `POST`, `GET/PUT/DELETE /transactions/{id}` |
 | Orçamentos | `GET /budgets?month=yyyy-MM`, `POST`, `GET/PUT/DELETE /budgets/{id}`, `POST /budgets/copy` |
 | Metas | `GET /goals?status=`, `POST`, `GET/PUT/DELETE /goals/{id}`, `GET/POST /goals/{id}/contributions` |
+| Diário de aportes | `GET /contribution-plans`, `PUT /contribution-plans/{yyyy-MM}` (o mês inteiro: total, anotação e a divisão) |
 | Investimentos | `GET/POST /investments`, `GET /investments/summary`, `PUT/DELETE /investments/{id}` (só manuais) |
 | Notícias de investimentos | `GET /investments/news?topic&page&size`, `GET/PUT /investments/news/alerts` |
 | Open Finance | `GET /open-finance/status`, `POST /open-finance/connect-token`, `GET/POST /open-finance/connections`, `POST /open-finance/connections/{id}/sync`, `DELETE /open-finance/connections/{id}` |
