@@ -4,6 +4,8 @@ import com.devfalco.nummia.common.Money;
 import com.devfalco.nummia.investment.b3.B3MovementParser.Movement;
 import com.devfalco.nummia.investment.dto.InvestmentIncomeResponse;
 import com.devfalco.nummia.investment.dto.InvestmentIncomeResponse.AssetIncome;
+import com.devfalco.nummia.investment.dto.InvestmentIncomeResponse.History;
+import com.devfalco.nummia.investment.dto.InvestmentIncomeResponse.MonthHistory;
 import com.devfalco.nummia.investment.dto.InvestmentIncomeResponse.MonthIncome;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,6 +25,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 
 /** Renda passiva e preço médio, a partir da planilha de Movimentação da B3. */
@@ -95,7 +99,8 @@ public class InvestmentIncomeService {
     @Transactional(readOnly = true)
     public InvestmentIncomeResponse income(UUID userId) {
         List<InvestmentMovement> all = movements.findByUserIdOrderByDateAsc(userId);
-        if (all.isEmpty()) return new InvestmentIncomeResponse(null, null, null, Money.zero(), List.of(), List.of(), List.of());
+        if (all.isEmpty()) return new InvestmentIncomeResponse(null, null, null, Money.zero(), List.of(), List.of(), List.of(),
+                new History(List.of(), List.of()));
         LocalDate to = all.getLast().getDate();
         Map<YearMonth, BigDecimal> byMonth = new LinkedHashMap<>();
         for (int i = 11; i >= 0; i--) byMonth.put(YearMonth.from(to).minusMonths(i), Money.zero());
@@ -106,7 +111,53 @@ public class InvestmentIncomeService {
         }
         return new InvestmentIncomeResponse(all.getFirst().getDate(), to, monthlyAverage(all), last12Months(all, to),
                 byMonth.entrySet().stream().map(e -> new MonthIncome(e.getKey().toString(), e.getValue())).toList(),
-                assets(userId, all, to), IncomeForecast.of(all, currentQuantities(userId, all), YearMonth.now()));
+                assets(userId, all, to), IncomeForecast.of(all, currentQuantities(userId, all), YearMonth.now()),
+                history(userId, all));
+    }
+
+    /**
+     * Quanto estava investido e quanto já tinha vindo de proventos no fim de cada mês. Um ativo sem o
+     * histórico completo sai das duas somas: só um lado dele mostraria um rendimento errado.
+     */
+    private History history(UUID userId, List<InvestmentMovement> all) {
+        YearMonth last = YearMonth.from(all.getLast().getDate());
+        Map<YearMonth, Map<String, PortfolioLedger.Holding>> snapshots = new LinkedHashMap<>();
+        for (YearMonth m = YearMonth.from(all.getFirst().getDate()); !m.isAfter(last); m = m.plusMonths(1)) {
+            snapshots.put(m, PortfolioLedger.replay(all, m.atEndOfMonth()));
+        }
+        Set<String> excluded = excluded(userId, all, snapshots.get(last));
+        snapshots.values().forEach(holdings -> holdings.forEach((ticker, h) -> {
+            if (h.incomplete) excluded.add(ticker);
+        }));
+
+        List<MonthHistory> months = new ArrayList<>();
+        snapshots.forEach((month, holdings) -> {
+            BigDecimal invested = holdings.entrySet().stream().filter(e -> !excluded.contains(e.getKey()))
+                    .map(e -> e.getValue().cost).reduce(BigDecimal.ZERO, BigDecimal::add);
+            BigDecimal received = all.stream()
+                    .filter(m -> PortfolioLedger.isIncome(m) && m.getTicker() != null)
+                    .filter(m -> !excluded.contains(m.getTicker()) && !YearMonth.from(m.getDate()).isAfter(month))
+                    .map(PortfolioLedger::incomeAmount).reduce(Money.zero(), BigDecimal::add);
+            months.add(new MonthHistory(month.toString(), invested.setScale(2, RoundingMode.HALF_EVEN), received));
+        });
+        return new History(months, List.copyOf(excluded));
+    }
+
+    /** Ativos que pagaram sem aparecer a compra, ou que não batem com a Posição. */
+    private Set<String> excluded(UUID userId, List<InvestmentMovement> all, Map<String, PortfolioLedger.Holding> latest) {
+        Set<String> out = new TreeSet<>();
+        for (InvestmentMovement m : all) {
+            if (PortfolioLedger.isIncome(m) && m.getTicker() != null && !latest.containsKey(m.getTicker())) {
+                out.add(m.getTicker());
+            }
+        }
+        Map<String, BigDecimal> position = quantities(listed(userId));
+        if (!position.isEmpty()) {
+            latest.forEach((ticker, h) -> {
+                if (h.open() && !same(h.quantity, position.get(ticker))) out.add(ticker);
+            });
+        }
+        return out;
     }
 
     /** Quantidade de cada ativo hoje: vale a planilha mais nova, a de Posição ou a de Movimentação. */

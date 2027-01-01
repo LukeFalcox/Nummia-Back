@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -128,6 +129,38 @@ class B3MovementTest extends IntegrationTest {
 
         deleteReq(token, "/api/investments/import/b3").andExpect(status().isNoContent());
         getJson(token, "/api/investments/income").andExpect(jsonPath("$.assets.length()").value(0));
+    }
+
+    @Test
+    void historyAccumulatesInvestedAndIncomeOnlyForAssetsWithFullHistory() throws Exception {
+        String token = registerUser();
+        LocalDate first = TODAY.withDayOfMonth(1).minusMonths(3);
+        List<List<Object>> rows = new ArrayList<>(List.of(
+                row("Credito", first, BUY, "ABCD11 - FUNDO A", 10, 10, 100),
+                row("Credito", first.plusMonths(1), "Rendimento", "ABCD11 - FUNDO A", 10, 1, 10),
+                row("Credito", first.plusMonths(1), BUY, "ABCD11 - FUNDO A", 10, 20, 200),
+                // mês 2 sem nada; no mês 3, vende metade: sai metade do custo, e os proventos ficam
+                row("Debito", first.plusMonths(3), BUY, "ABCD11 - FUNDO A", 10, 30, 300),
+                row("Credito", first.plusMonths(3), "Rendimento", "ABCD11 - FUNDO A", 20, 1, 20),
+                // pagou, mas a compra é anterior à planilha
+                row("Credito", first.plusMonths(1), "Dividendo", "WXYZ3 - EMPRESA", 10, 5, 50),
+                // vendeu mais do que a planilha mostra comprar
+                row("Debito", first.plusMonths(1), BUY, "PART3 - EMPRESA D", 10, 10, 100)));
+        upload(token, movements(rows));
+
+        getJson(token, "/api/investments/income")
+                .andExpect(jsonPath("$.history.months.length()").value(4))
+                .andExpect(jsonPath("$.history.months[0].month").value(YearMonth.from(first).toString()))
+                .andExpect(jsonPath("$.history.months[*].invested").value(contains(100.0, 300.0, 300.0, 150.0)))
+                .andExpect(jsonPath("$.history.months[*].income").value(contains(0.0, 10.0, 10.0, 30.0)))
+                .andExpect(jsonPath("$.history.excluded").value(contains("PART3", "WXYZ3")));
+
+        // A Posição mostra outra quantidade: o custo do ativo não é confiável.
+        upload(token, position("ABCD11", 25, 500));
+        getJson(token, "/api/investments/income")
+                .andExpect(jsonPath("$.history.months[3].invested").value(0.0))
+                .andExpect(jsonPath("$.history.months[3].income").value(0.0))
+                .andExpect(jsonPath("$.history.excluded").value(contains("ABCD11", "PART3", "WXYZ3")));
     }
 
     @Test
