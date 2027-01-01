@@ -130,7 +130,9 @@ class BankFeedIntegrationTest extends IntegrationTest {
                 "Transferência enviada pelo Pix - ANA SOUZA LIMA - •••.111.222-•• - XP",
                 "Aplicação RDB", "Valor adicionado na conta por cartão de crédito - Valor adicionado para PIX no Crédito",
                 "Pagamento de pix", "TED BCO 260 AGE 1 CTA 1 - RECEBIMENTO DE TED - SPB",
-                "OPERAÇÕES EM BOLSA PR 01/01/2026 NOTA Nº 1");
+                "OPERAÇÕES EM BOLSA PR 01/01/2026 NOTA Nº 1",
+                // receita de investimentos
+                "RENDIMENTOS DE CLIENTES ABCD11 S/ 10");
         // A mesma pessoa já tinha categoria para este recebedor, com outro texto em volta.
         assertThat(JsonPath.<List<String>>read(all, "$.content[?(@.amount == 12.0)].category.name")).containsExactly("Alimentação");
         assertThat(JsonPath.<List<String>>read(all, "$.content[?(@.description == 'Loja Azul')].category.name")).containsExactly("Compras");

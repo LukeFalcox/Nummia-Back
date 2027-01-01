@@ -112,4 +112,39 @@ class OwnMoneyIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.ownMoneyOut").value(3000));
         getJson(token, "/api/accounts/" + account).andExpect(jsonPath("$.currentBalance").value(-3050));
     }
+
+    @Test
+    void investmentIncomeStaysOutOfTheTotalsUnlessThePersonSaysOtherwise() throws Exception {
+        String token = registerUser();
+        String bank = createAccount(token, "Banco", "0");
+        String broker = JsonPath.read(postJson(token, "/api/accounts", """
+                {"name":"XP","type":"INVESTMENT","initialBalance":0}""").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        String salary = categoryId(token, "INCOME", "Salário");
+        String investments = categoryId(token, "INCOME", "Investimentos");
+        String otherIncome = categoryId(token, "INCOME", "Outras receitas");
+        String otherExpense = categoryId(token, "EXPENSE", "Outras despesas");
+        create(token, "INCOME", "4000", "Salário", bank, salary);
+        create(token, "INCOME", "100", "Reembolso", bank, otherIncome);
+        String yield = create(token, "INCOME", "30", "Rendimento", bank, investments);
+        create(token, "INCOME", "12", "JUROS S/ CAPITAL DE CLIENTES ABCD4", broker, otherIncome);
+        create(token, "EXPENSE", "5", "Taxa da corretora", broker, otherExpense);
+
+        getJson(token, "/api/analysis/summary?month=2026-12")
+                .andExpect(jsonPath("$.income").value(4100))
+                .andExpect(jsonPath("$.expense").value(5))
+                .andExpect(jsonPath("$.ownMoneyIn").value(42))
+                .andExpect(jsonPath("$.ownMoneyOut").value(0))
+                .andExpect(jsonPath("$.incomesByCategory[*].name", containsInAnyOrder("Salário", "Outras receitas")));
+        getJson(token, "/api/transactions/" + yield).andExpect(jsonPath("$.ownMoney").value(true));
+        // o dinheiro continua no saldo da conta
+        getJson(token, "/api/accounts/" + bank).andExpect(jsonPath("$.currentBalance").value(4130));
+
+        // quem quiser contar, conta
+        putJson(token, "/api/transactions/" + yield, """
+                {"type":"INCOME","amount":30,"description":"Rendimento","date":"2026-12-10","accountId":"%s",
+                 "categoryId":"%s","ownMoney":false}""".formatted(bank, investments))
+                .andExpect(jsonPath("$.ownMoney").value(false));
+        getJson(token, "/api/analysis/summary?month=2026-12").andExpect(jsonPath("$.income").value(4130));
+    }
 }

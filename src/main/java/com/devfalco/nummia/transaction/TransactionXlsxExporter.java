@@ -21,7 +21,7 @@ import java.util.function.Function;
  * Planilha .xlsx das movimentações, para abrir no Excel ou no Google Planilhas: a aba
  * "Movimentações" traz os totais e a lista com filtro; a aba "Resumo", os gastos por categoria.
  *
- * <p>Os totais seguem os do app: transferências e dinheiro próprio ("Fora dos totais") não contam.
+ * <p>Os totais seguem os do app: transferências, dinheiro próprio e receita de investimentos ("Fora dos totais") não contam.
  * São fórmulas, então acompanham o que a pessoa mudar na planilha.
  */
 final class TransactionXlsxExporter {
@@ -266,7 +266,7 @@ final class TransactionXlsxExporter {
 
     private static String type(Transaction t) {
         if (t.getType() == TransactionType.TRANSFER) return "Transferência";
-        if (Boolean.TRUE.equals(t.getOwnMoney())) return "Fora dos totais"; // o mesmo nome da lista do app
+        if (t.isOutsideTotals()) return "Fora dos totais"; // o mesmo nome da lista do app
         return t.getType() == TransactionType.INCOME ? INCOME : EXPENSE;
     }
 
