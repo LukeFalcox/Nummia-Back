@@ -66,9 +66,13 @@ public class Bill extends BaseEntity {
     @Column(name = "paid_at")
     private LocalDate paidAt;
 
-    /** Movimentação criada no pagamento. */
+    /** Movimentação do pagamento. */
     @Column(name = "transaction_id")
     private UUID transactionId;
+
+    /** A movimentação já existia (veio do extrato, por exemplo): desfazer o pagamento não a exclui. */
+    @Column(name = "transaction_linked", nullable = false)
+    private boolean transactionLinked;
 
     /** De quem é, na conta família (null = da casa). */
     @Column(name = "person_id")

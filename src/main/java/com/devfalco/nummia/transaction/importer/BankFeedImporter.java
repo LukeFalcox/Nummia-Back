@@ -3,6 +3,7 @@ package com.devfalco.nummia.transaction.importer;
 import com.devfalco.nummia.account.AccountRepository;
 import com.devfalco.nummia.account.AccountType;
 import com.devfalco.nummia.account.FinancialAccount;
+import com.devfalco.nummia.bill.BillRepository;
 import com.devfalco.nummia.category.CategoryType;
 import com.devfalco.nummia.household.HouseholdPeople;
 import com.devfalco.nummia.investment.pluggy.PluggyClient;
@@ -59,6 +60,7 @@ class BankFeedImporter {
     private final StatementImportService statements;
     private final OwnMoneyService ownMoney;
     private final HouseholdPeople people;
+    private final BillRepository bills;
 
     /**
      * @param from       primeiro dia pedido à Pluggy
@@ -170,7 +172,8 @@ class BankFeedImporter {
         transactions.findTransfers(userId, account.getId(), first, last).forEach(t -> existing.put(t.getId(), t));
         Map<String, Transaction> matches = new BankFeedMatcher(account.getId(), existing.values().stream()
                 .filter(t -> !claimed.contains(t.getId()))
-                .sorted(Comparator.comparing(Transaction::getDate).thenComparing(Transaction::getCreatedAt)).toList())
+                .sorted(Comparator.comparing(Transaction::getDate).thenComparing(Transaction::getCreatedAt)).toList(),
+                bills.findCreatedTransactionIds(userId, first, last))
                 .match(fresh, paymentIds);
 
         OwnMoneyDetector own = ownMoney.detectorFor(account.getPersonId() != null ? account.getPersonId() : userId);

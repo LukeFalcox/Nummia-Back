@@ -1,6 +1,7 @@
 package com.devfalco.nummia.bill;
 
 import com.devfalco.nummia.bill.dto.BillListResponse;
+import com.devfalco.nummia.bill.dto.BillMatchResponse;
 import com.devfalco.nummia.bill.dto.BillRequest;
 import com.devfalco.nummia.bill.dto.BillResponse;
 import com.devfalco.nummia.bill.dto.PayBillRequest;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.List;
 import java.util.UUID;
 
 @Tag(name = "Contas a pagar e receber", description = "Vencimentos, pagamentos e recebimentos")
@@ -71,13 +73,19 @@ public class BillController {
         service.delete(currentUser.dataOwnerId(), id);
     }
 
-    @Operation(summary = "Paga (ou recebe): cria a movimentação na conta escolhida")
+    @Operation(summary = "Movimentações que já existem e podem ser o pagamento desta conta")
+    @GetMapping("/{id}/matches")
+    public List<BillMatchResponse> matches(@PathVariable UUID id) {
+        return service.matches(currentUser.dataOwnerId(), id);
+    }
+
+    @Operation(summary = "Paga (ou recebe): cria a movimentação na conta escolhida ou usa uma que já existe")
     @PostMapping("/{id}/pay")
     public BillResponse pay(@PathVariable UUID id, @Valid @RequestBody PayBillRequest request) {
         return service.pay(currentUser.dataOwnerId(), id, request);
     }
 
-    @Operation(summary = "Desfaz o pagamento e exclui a movimentação criada")
+    @Operation(summary = "Desfaz o pagamento e exclui a movimentação que ele criou")
     @PostMapping("/{id}/unpay")
     public BillResponse unpay(@PathVariable UUID id) {
         return service.unpay(currentUser.dataOwnerId(), id);

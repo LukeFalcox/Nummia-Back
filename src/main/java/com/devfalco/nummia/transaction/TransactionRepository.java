@@ -222,6 +222,16 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
     List<Transaction> findByAmountAndPeriod(UUID userId, TransactionType type, BigDecimal amount,
                                             LocalDate from, LocalDate to);
 
+    /** Receitas ou despesas de um valor aproximado no período, em qualquer conta. */
+    @EntityGraph(attributePaths = {"account"})
+    @Query("""
+            select t from Transaction t
+            where t.userId = :userId and t.type = :type and t.amount between :min and :max
+              and t.date between :from and :to
+            order by t.date""")
+    List<Transaction> findByAmountRangeAndPeriod(UUID userId, TransactionType type, BigDecimal min, BigDecimal max,
+                                                 LocalDate from, LocalDate to);
+
     /** Receitas e despesas mais recentes com categoria (para sugerir categorias ao importar). */
     @EntityGraph(attributePaths = {"category"})
     @Query("""

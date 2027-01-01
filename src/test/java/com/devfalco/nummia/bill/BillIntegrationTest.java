@@ -93,4 +93,84 @@ class BillIntegrationTest extends IntegrationTest {
         getJson(other, "/api/bills/" + id).andExpect(status().isNotFound());
         deleteReq(token, "/api/bills/" + id).andExpect(status().isNoContent());
     }
+
+    private double expenseOfTheMonth(String token) throws Exception {
+        String body = getJson(token, "/api/analysis/summary").andReturn().getResponse().getContentAsString();
+        return JsonPath.<Number>read(body, "$.expense").doubleValue();
+    }
+
+    @Test
+    void payingWithATransactionFromTheStatementDoesNotCountTwice() throws Exception {
+        String token = registerUser();
+        String account = createAccount(token, "Conta", "5000");
+        String housing = categoryId(token, "EXPENSE", "Moradia");
+        LocalDate today = LocalDate.now();
+        String imported = createTransaction(token, "EXPENSE", "1500", today.toString(), account, housing);
+        createTransaction(token, "EXPENSE", "40", today.toString(), account, housing);
+        createTransaction(token, "EXPENSE", "1500", today.minusDays(40).toString(), account, housing);
+        String rent = createBill(token, "EXPENSE", housing, "Aluguel", "1500", today, true);
+
+        getJson(token, "/api/bills/" + rent + "/matches")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(imported))
+                .andExpect(jsonPath("$[0].likely").value(false))
+                .andExpect(jsonPath("$[0].account.name").value("Conta"));
+
+        String pay = """
+                {"accountId":"%s","transactionId":"%s"}""".formatted(account, imported);
+        postJson(token, "/api/bills/" + rent + "/pay", pay)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PAID"))
+                .andExpect(jsonPath("$.transactionId").value(imported));
+        org.assertj.core.api.Assertions.assertThat(expenseOfTheMonth(token)).isEqualTo(1540);
+
+        // a mesma movimentação não paga outra conta
+        String other = createBill(token, "EXPENSE", housing, "Garagem", "1500", today, false);
+        getJson(token, "/api/bills/" + other + "/matches").andExpect(jsonPath("$.length()").value(0));
+        postJson(token, "/api/bills/" + other + "/pay", pay).andExpect(status().isUnprocessableEntity());
+
+        // desfazer solta a movimentação, mas não a apaga
+        postJson(token, "/api/bills/" + rent + "/unpay", "{}").andExpect(jsonPath("$.transactionId").doesNotExist());
+        getJson(token, "/api/transactions/" + imported).andExpect(status().isOk());
+        getJson(token, "/api/bills/" + rent + "/matches").andExpect(jsonPath("$.length()").value(1));
+        // paga do jeito antigo e desfaz: aí sim a movimentação criada some
+        String created = JsonPath.read(postJson(token, "/api/bills/" + rent + "/pay", """
+                {"accountId":"%s"}""".formatted(account)).andReturn().getResponse().getContentAsString(), "$.transactionId");
+        postJson(token, "/api/bills/" + rent + "/unpay", "{}").andExpect(status().isOk());
+        getJson(token, "/api/transactions/" + created).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void matchesRespectTypeAndOwner() throws Exception {
+        String token = registerUser();
+        String account = createAccount(token, "Conta", "0");
+        LocalDate today = LocalDate.now();
+        String income = createTransaction(token, "INCOME", "100", today.toString(), account,
+                categoryId(token, "INCOME", "Salário"));
+        String bill = createBill(token, "EXPENSE", categoryId(token, "EXPENSE", "Moradia"), "Luz", "100", today, false);
+        getJson(token, "/api/bills/" + bill + "/matches").andExpect(jsonPath("$.length()").value(0));
+        postJson(token, "/api/bills/" + bill + "/pay", """
+                {"accountId":"%s","transactionId":"%s"}""".formatted(account, income))
+                .andExpect(status().isUnprocessableEntity());
+        // descrição parecida aceita valor diferente, mas só o mesmo valor é dado como certo
+        for (String amount : new String[]{"112", "100"}) {
+            postJson(token, "/api/transactions", """
+                    {"type":"EXPENSE","amount":%s,"description":"Boleto luz","date":"%s","accountId":"%s","categoryId":"%s"}"""
+                    .formatted(amount, today, account, categoryId(token, "EXPENSE", "Moradia")))
+                    .andExpect(status().isCreated());
+        }
+        getJson(token, "/api/bills/" + bill + "/matches")
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].likely").value(true))
+                .andExpect(jsonPath("$[1].amount").value(112))
+                .andExpect(jsonPath("$[1].likely").value(false));
+        String stranger = registerUser();
+        getJson(stranger, "/api/bills/" + bill + "/matches").andExpect(status().isNotFound());
+        String foreign = createTransaction(stranger, "EXPENSE", "100", today.toString(),
+                createAccount(stranger, "Outra", "0"), categoryId(stranger, "EXPENSE", "Moradia"));
+        postJson(token, "/api/bills/" + bill + "/pay", """
+                {"accountId":"%s","transactionId":"%s"}""".formatted(account, foreign))
+                .andExpect(status().isNotFound());
+    }
 }

@@ -4,10 +4,10 @@ import com.devfalco.nummia.category.Category;
 import com.devfalco.nummia.category.CategoryType;
 
 import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Sugere a categoria de um lançamento importado: primeiro pela categoria que o usuário já usou
@@ -16,37 +16,41 @@ import java.util.UUID;
  */
 final class CategorySuggester {
 
-    /** Palavra-chave (sem acento, minúscula) → nome da categoria padrão. */
-    private static final Map<String, String> KEYWORDS = new LinkedHashMap<>();
-
-    static {
-        put("Alimentação", "ifood", "rappi", "restaurante", "lanchonete", "padaria", "mercado", "supermercado",
-                "atacadao", "assai", "carrefour", "pao de acucar", "hortifruti", "acougue", "burger", "pizza",
-                "mcdonald", "bk ", "subway", "cafe", "zé delivery", "ze delivery");
-        put("Transporte", "uber", "99app", "99 ", "cabify", "posto", "combustivel", "gasolina", "shell", "ipiranga",
-                "petrobras", "estacionamento", "sem parar", "conectcar", "veloe", "metro", "bilhete unico", "pedagio");
-        put("Saúde", "farmacia", "drogaria", "drogasil", "raia", "pague menos", "hospital", "clinica", "laboratorio",
-                "unimed", "amil", "hapvida", "odonto", "dentista");
-        put("Assinaturas", "netflix", "spotify", "disney", "hbo", "max.com", "prime video", "amazon prime",
-                "youtube", "deezer", "apple.com", "google one", "icloud", "globoplay", "paramount", "chatgpt");
-        put("Contas e serviços", "energia", "enel", "cemig", "copel", "light", "sabesp", "agua", "vivo", "claro",
-                "tim ", "oi ", "internet", "net servicos", "condominio", "iptu", "ipva", "tarifa", "anuidade", "iof");
-        put("Moradia", "aluguel", "imobiliaria", "quintoandar", "quinto andar");
-        put("Educação", "escola", "faculdade", "universidade", "curso", "udemy", "alura", "livraria");
-        put("Lazer", "cinema", "ingresso", "sympla", "steam", "playstation", "xbox", "bar ", "show");
-        put("Compras", "amazon", "mercado livre", "mercadolivre", "shopee", "magalu", "magazine luiza", "americanas",
-                "aliexpress", "shein", "renner", "riachuelo", "c&a", "decathlon");
-        put("Salário", "salario", "folha", "pagamento de salario", "proventos");
-        put("Investimentos", "rendimento", "dividendo", "juros sobre capital", "juros s/ capital", "resgate");
+    private record Rule(String category, Pattern pattern) {
     }
 
-    private static void put(String category, String... words) {
-        for (String w : words) {
-            // sem trim: "99 " e "tim " exigem o espaço para não casar no meio de outra palavra
-            String key = java.text.Normalizer.normalize(w, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
-                    .toLowerCase(java.util.Locale.ROOT);
-            KEYWORDS.put(key, category);
-        }
+    /**
+     * Categoria padrão → começo das palavras que a indicam (texto sem acento, minúsculo). Sempre no
+     * começo da palavra: "posto" não pode casar com "imposto", nem "amil" com "Camila". As mesmas regras
+     * estão no front, no Raio-X ({@code features/xray/categorize.ts}): mude nos dois.
+     */
+    private static final List<Rule> RULES = List.of(
+            rule("Assinaturas", "netflix|spotify|disney ?(plus|\\+)?|hbo|max\\.com|prime video|amazon ?prime|youtube"
+                    + "|deezer|apple\\.com|google one|icloud|globoplay|paramount|chatgpt|openai|canva|crunchyroll"
+                    + "|telecine|premiere|xbox game pass|playstation plus|smart ?fit|gympass|wellhub|totalpass"),
+            rule("Compras", "amazon|mercado ?livre|shopee|magalu|magazine luiza|americanas|aliexpress|shein|renner"
+                    + "|riachuelo|c&a|decathlon|casas bahia|kabum|leroy"),
+            rule("Alimentação", "ifood|ifd|uber ?eats|rappi|aiqfome|ze delivery|restaurante|lanchonete|lanches|padaria"
+                    + "|panificadora|(super|hiper|mini)?mercado(?! ?(pago|livre))|atacad|assai|carrefour|pao de acucar"
+                    + "|hortifruti|sacolao|acougue|burger|pizz|mcdonald|bk\\b|subway|cafe\\b|cafeteria|sorvet|acai"
+                    + "|churrasc|sushi|outback"),
+            rule("Transporte", "uber(?!landia|aba)|99 ?(app|pop|taxi|tecnologia)|99 ?\\*|cabify|(auto ?)?posto\\b|combustive"
+                    + "|gasolina|shell|ipiranga|petrobras|estacionamento|sem parar|conectcar|veloe|metro\\b"
+                    + "|bilhete unico|pedagio|onibus|cptm|sptrans"),
+            rule("Saúde", "farmacia|drogaria|drogasil|droga ?raia|raia\\b|pague menos|panvel|hospital|clinica"
+                    + "|laboratorio|unimed|amil\\b|hapvida|odonto|dentista|psicolog"),
+            rule("Moradia", "aluguel|imobiliaria|quinto ?andar|condominio|financiamento imob"),
+            rule("Contas e serviços", "energia|enel\\b|cemig|copel|cpfl|light\\b|neoenergia|equatorial|sabesp|saneamento"
+                    + "|agua\\b|vivo\\b|claro\\b|tim\\b|oi\\b|internet|net servicos|iptu|ipva|impostos?\\b|darf\\b|tarifa"
+                    + "|anuidade|iof\\b|juros|seguro|comgas"),
+            rule("Educação", "escola|colegio|faculdade|universidade|curso|udemy|alura|livraria"),
+            rule("Lazer", "cinema|cinemark|ingresso|sympla|steam|playstation|xbox|bar\\b|show\\b|teatro|hotel|airbnb"
+                    + "|booking"),
+            rule("Salário", "salario|folha\\b|proventos"),
+            rule("Investimentos", "rendimento|dividendo|juros (sobre|s/) capital|resgate"));
+
+    private static Rule rule(String category, String words) {
+        return new Rule(category, Pattern.compile("\\b(?:" + words + ")"));
     }
 
     private final Map<CategoryType, List<Category>> byType;
@@ -87,10 +91,10 @@ final class CategorySuggester {
                 if (e.getKey().startsWith(type + ":") && e.getKey().contains(name)) return e.getValue();
             }
         }
-        String text = " " + StatementParser.normalize(description) + " ";
-        for (var entry : KEYWORDS.entrySet()) {
-            if (text.contains(entry.getKey())) {
-                UUID id = byName.get(type + ":" + StatementParser.normalize(entry.getValue()));
+        String text = StatementParser.normalize(description);
+        for (Rule rule : RULES) {
+            if (rule.pattern().matcher(text).find()) {
+                UUID id = byName.get(type + ":" + StatementParser.normalize(rule.category()));
                 if (id != null) return id;
             }
         }
