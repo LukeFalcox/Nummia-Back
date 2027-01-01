@@ -15,6 +15,17 @@ import java.util.UUID;
 
 public interface TransactionRepository extends JpaRepository<Transaction, UUID>, JpaSpecificationExecutor<Transaction> {
 
+    /**
+     * O mesmo que {@link Transaction#isOutsideTotals()}, para as consultas: vale o que a pessoa disse;
+     * se ninguém disse, a receita de investimentos fica fora.
+     */
+    String OUTSIDE_TOTALS = " " + """
+            coalesce(t.ownMoney, case
+                when t.type <> com.devfalco.nummia.transaction.TransactionType.INCOME then false
+                when t.account.type = com.devfalco.nummia.account.AccountType.INVESTMENT then true
+                when exists (select 1 from Category ic where ic = t.category
+                    and lower(ic.name) = '""" + Transaction.INVESTMENT_CATEGORY + "') then true else false end)";
+
     @EntityGraph(attributePaths = {"account", "destinationAccount", "category"})
     Optional<Transaction> findByIdAndUserId(UUID id, UUID userId);
 
@@ -44,7 +55,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
     @Query("""
             select coalesce(sum(t.amount), 0) from Transaction t
             where t.userId = :userId and t.type = :type and t.date between :from and :to
-              and coalesce(t.ownMoney, false) = false
+              and """ + OUTSIDE_TOTALS + """
+               = false
               and (:#{#who.all()} = true or (:#{#who.shared()} = true and t.personId is null)
                    or t.personId = :#{#who.id()})""")
     BigDecimal sumByType(UUID userId, TransactionType type, LocalDate from, LocalDate to, PersonFilter who);
@@ -57,7 +69,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
             select new com.devfalco.nummia.transaction.CategoryTotal(c.id, c.name, c.color, c.icon, sum(t.amount))
             from Transaction t join t.category c
             where t.userId = :userId and t.type = :type and t.date between :from and :to
-              and coalesce(t.ownMoney, false) = false
+              and """ + OUTSIDE_TOTALS + """
+               = false
               and (:#{#who.all()} = true or (:#{#who.shared()} = true and t.personId is null)
                    or t.personId = :#{#who.id()})
             group by c.id, c.name, c.color, c.icon
@@ -72,7 +85,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
             select coalesce(sum(t.amount), 0) from Transaction t
             where t.userId = :userId and t.category.id = :categoryId
               and t.type = com.devfalco.nummia.transaction.TransactionType.EXPENSE
-              and coalesce(t.ownMoney, false) = false
+              and """ + OUTSIDE_TOTALS + """
+               = false
               and t.date between :from and :to""")
     BigDecimal sumExpensesByCategory(UUID userId, UUID categoryId, LocalDate from, LocalDate to);
 
@@ -82,26 +96,30 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
             from Transaction t
             where t.userId = :userId and t.type <> com.devfalco.nummia.transaction.TransactionType.TRANSFER
               and t.date between :from and :to
-              and coalesce(t.ownMoney, false) = false
+              and """ + OUTSIDE_TOTALS + """
+               = false
               and (:#{#who.all()} = true or (:#{#who.shared()} = true and t.personId is null)
                    or t.personId = :#{#who.id()})
             group by year(t.date), month(t.date), t.type""")
     List<Object[]> monthlyTotals(UUID userId, LocalDate from, LocalDate to, PersonFilter who);
 
-    /** Dinheiro da própria pessoa que só mudou de lugar, fora das receitas e despesas. */
+    /** O que ficou fora das receitas e despesas: dinheiro que só mudou de lugar e receita de investimentos. */
     @Query("""
             select coalesce(sum(t.amount), 0) from Transaction t
             where t.userId = :userId and t.type = :type and t.date between :from and :to
-              and t.ownMoney = true
+              and """ + OUTSIDE_TOTALS + """
+               = true
               and (:#{#who.all()} = true or (:#{#who.shared()} = true and t.personId is null)
                    or t.personId = :#{#who.id()})""")
     BigDecimal sumOwnMoney(UUID userId, TransactionType type, LocalDate from, LocalDate to, PersonFilter who);
 
-    /** Receitas e despesas que ninguém disse ainda se são dinheiro próprio, das mais recentes às antigas. */
+    /** Receitas e despesas nos totais que ninguém disse ainda se são dinheiro próprio, das mais recentes às antigas. */
     @EntityGraph(attributePaths = {"account"})
     @Query("""
             select t from Transaction t
             where t.userId = :userId and t.ownMoney is null
+              and """ + OUTSIDE_TOTALS + """
+               = false
               and t.type <> com.devfalco.nummia.transaction.TransactionType.TRANSFER
             order by t.date desc, t.createdAt desc""")
     List<Transaction> findOwnMoneyUndecided(UUID userId, Pageable pageable);
@@ -110,7 +128,8 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
     @Query("""
             select t from Transaction t
             where t.userId = :userId and t.type = :type and t.date between :from and :to
-              and coalesce(t.ownMoney, false) = false
+              and """ + OUTSIDE_TOTALS + """
+               = false
             order by t.date desc""")
     List<Transaction> findByTypeAndPeriod(UUID userId, TransactionType type, LocalDate from, LocalDate to);
 

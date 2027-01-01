@@ -37,7 +37,7 @@ final class CategorySuggester {
         put("Compras", "amazon", "mercado livre", "mercadolivre", "shopee", "magalu", "magazine luiza", "americanas",
                 "aliexpress", "shein", "renner", "riachuelo", "c&a", "decathlon");
         put("Salário", "salario", "folha", "pagamento de salario", "proventos");
-        put("Investimentos", "rendimento", "dividendo", "juros sobre capital", "resgate");
+        put("Investimentos", "rendimento", "dividendo", "juros sobre capital", "juros s/ capital", "resgate");
     }
 
     private static void put(String category, String... words) {

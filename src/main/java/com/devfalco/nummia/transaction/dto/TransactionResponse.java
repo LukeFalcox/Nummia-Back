@@ -29,7 +29,7 @@ public record TransactionResponse(
         UUID createdBy,
         /** De quem é (null = da casa). */
         UUID personId,
-        /** Dinheiro da própria pessoa que só mudou de lugar: fora das receitas e despesas. */
+        /** Fora das receitas e despesas: dinheiro que só mudou de lugar ou receita de investimentos. */
         boolean ownMoney,
         Instant createdAt
 ) {
@@ -49,7 +49,7 @@ public record TransactionResponse(
                 cat == null ? null : new CategoryRef(cat.getId(), cat.getName(), cat.getColor(), cat.getIcon()),
                 t.getNotes(), t.isRecurring(), t.getNextOccurrence(),
                 t.getInstallmentGroup(), t.getInstallmentNumber(), t.getInstallmentTotal(), t.getCreatedBy(), t.getPersonId(),
-                Boolean.TRUE.equals(t.getOwnMoney()),
+                t.isOutsideTotals(),
                 t.getCreatedAt());
     }
 }

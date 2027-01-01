@@ -1,5 +1,6 @@
 package com.devfalco.nummia.transaction;
 
+import com.devfalco.nummia.account.AccountType;
 import com.devfalco.nummia.account.FinancialAccount;
 import com.devfalco.nummia.category.Category;
 import com.devfalco.nummia.common.BaseEntity;
@@ -96,8 +97,24 @@ public class Transaction extends BaseEntity {
 
     /**
      * Dinheiro que só mudou de lugar (aplicação, resgate, transferência para si): vale para o saldo
-     * da conta, mas não é receita nem despesa. Null = ninguém disse ainda; false = conta normalmente.
+     * da conta, mas não é receita nem despesa. Null = ninguém disse ainda
+     * (ver {@link #isOutsideTotals()}); false = conta normalmente.
      */
     @Column(name = "own_money")
     private Boolean ownMoney;
+
+    /** Categoria padrão dos rendimentos e dividendos, em minúsculas. */
+    static final String INVESTMENT_CATEGORY = "investimentos";
+
+    /**
+     * Fica no extrato e no saldo da conta, mas não entra nas receitas nem nas despesas. Vale o que a
+     * pessoa disse; se ninguém disse, a receita de investimentos (rendimentos, dividendos e o que cai
+     * na conta da corretora) fica fora, porque é acompanhada na aba Investimentos.
+     * A mesma regra para as consultas está em {@link TransactionRepository#OUTSIDE_TOTALS}.
+     */
+    public boolean isOutsideTotals() {
+        if (ownMoney != null) return ownMoney;
+        return type == TransactionType.INCOME && (account.getType() == AccountType.INVESTMENT
+                || category != null && INVESTMENT_CATEGORY.equalsIgnoreCase(category.getName()));
+    }
 }

@@ -15,8 +15,8 @@ public record FinancialSummary(
         BigDecimal savingsRate,
         List<CategoryShare> expensesByCategory,
         List<CategoryShare> incomesByCategory,
-        /* Dinheiro da própria pessoa que saiu (aplicado, enviado para outra conta sua) e que voltou;
-           não entra nas receitas nem nas despesas. */
+        /* Dinheiro da própria pessoa que saiu (aplicado, enviado para outra conta sua) e que voltou,
+           mais a receita de investimentos; não entra nas receitas nem nas despesas. */
         BigDecimal ownMoneyOut,
         BigDecimal ownMoneyIn
 ) {

@@ -20,8 +20,8 @@ final class TransactionCsvExporter {
     /** Só na conta família, com mais de uma pessoa. */
     private static final String PERSON_HEADER = ";De quem";
 
-    /** Aplicação, resgate ou transferência para si: não entra nas receitas nem nas despesas. */
-    private static final String OWN_MONEY_HEADER = ";Dinheiro próprio";
+    /** Aplicação, resgate, transferência para si ou receita de investimentos: não entra nas receitas nem nas despesas. */
+    private static final String OWN_MONEY_HEADER = ";Fora dos totais";
 
     private TransactionCsvExporter() {
     }
@@ -43,7 +43,7 @@ final class TransactionCsvExporter {
             if (!people.isEmpty()) {
                 sb.append(';').append(text(t.getPersonId() == null ? "Da casa" : people.get(t.getPersonId())));
             }
-            sb.append(';').append(Boolean.TRUE.equals(t.getOwnMoney()) ? "Sim" : "Não");
+            sb.append(';').append(t.isOutsideTotals() ? "Sim" : "Não");
             sb.append("\r\n");
         }
         ByteArrayOutputStream out = new ByteArrayOutputStream();
