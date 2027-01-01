@@ -249,4 +249,40 @@ class StatementImportIntegrationTest extends IntegrationTest {
         getJson(token, "/api/accounts/" + account).andExpect(jsonPath("$.currentBalance").value(4000));
         getJson(token, "/api/billing/plan").andExpect(jsonPath("$.usage.imports.used").value(0));
     }
+
+    @Test
+    void recurringAndPaidBillsAreRecognizedOnNearbyDays() throws Exception {
+        String token = registerUser();
+        String account = createAccount(token, "Nubank", "9000");
+        String housing = categoryId(token, "EXPENSE", "Moradia");
+        String tx = """
+                {"type":"EXPENSE","amount":%s,"description":"%s","date":"%s","accountId":"%s","categoryId":"%s","recurring":%s}""";
+        postJson(token, "/api/transactions", tx.formatted("99.90", "Academia Forma", "2026-12-10", account, housing, true))
+                .andExpect(status().isCreated());
+        postJson(token, "/api/transactions", tx.formatted("7.50", "Café da Praça", "2026-12-10", account, housing, false))
+                .andExpect(status().isCreated());
+        String bill = JsonPath.read(postJson(token, "/api/bills", """
+                {"type":"EXPENSE","description":"Aluguel","amount":1500,"dueDate":"2026-12-10","categoryId":"%s"}"""
+                .formatted(housing)).andReturn().getResponse().getContentAsString(), "$.id");
+        postJson(token, "/api/bills/" + bill + "/pay", """
+                {"accountId":"%s","date":"2026-12-10"}""".formatted(account)).andExpect(status().isOk());
+
+        preview(token, account, """
+                Data,Valor,Identificador,Descrição
+                15/12/2026,-99.90,a,Compra no débito - ACADEMIA FORMA LTDA
+                12/12/2026,-1500.00,b,Pix enviado - Fulano de Tal
+                11/12/2026,-7.50,c,Café da Praça
+                10/12/2026,-3.00,d,Outra coisa
+                """)
+                // recorrente, cinco dias depois
+                .andExpect(jsonPath("$.items[0].duplicate").value(true))
+                .andExpect(jsonPath("$.items[0].existing.date").value("2026-12-10"))
+                // conta paga com outro nome no banco: só avisa
+                .andExpect(jsonPath("$.items[1].duplicate").value(false))
+                .andExpect(jsonPath("$.items[1].existing.description").value("Aluguel"))
+                // gasto comum repetido no dia seguinte é outro gasto
+                .andExpect(jsonPath("$.items[2].duplicate").value(false))
+                .andExpect(jsonPath("$.items[2].existing").doesNotExist())
+                .andExpect(jsonPath("$.items[3].duplicate").value(false));
+    }
 }

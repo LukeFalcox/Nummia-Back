@@ -135,4 +135,13 @@ class BankFeedMatcherTest {
         a.setId(UUID.randomUUID());
         return a;
     }
+
+    @Test
+    void paidBillMatchesEvenWithAnotherNameAtTheBank() {
+        Transaction rent = tx(TransactionType.EXPENSE, "1500", D, "Aluguel");
+        var rows = List.of(row("a", D.plusDays(2), "-1500", "Pix enviado - Fulano de Tal"));
+        assertThat(matcher(rent).match(rows, Set.of())).isEmpty();
+        assertThat(new BankFeedMatcher(account.getId(), List.of(rent), Set.of(rent.getId())).match(rows, Set.of()))
+                .hasSize(1);
+    }
 }

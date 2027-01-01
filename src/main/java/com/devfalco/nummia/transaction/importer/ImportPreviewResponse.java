@@ -17,7 +17,10 @@ public record ImportPreviewResponse(String format, List<Item> items, int skipped
     /**
      * @param amount     valor positivo
      * @param categoryId categoria sugerida
-     * @param duplicate  já existe na conta uma movimentação com a mesma data, tipo e valor
+     * @param duplicate  já existe na conta: mesma data, tipo e valor, ou uma recorrente ou conta paga de
+     *                   mesmo valor e descrição parecida em dias próximos
+     * @param existing   a movimentação parecida de outro dia. Com {@code duplicate} falso, só o valor e os
+     *                   dias próximos batem: a pessoa decide se é a mesma
      * @param transfer   é pagamento de fatura: dinheiro que muda de conta, não receita nem despesa
      * @param transferAccountId a outra conta da transferência, quando dá para saber
      * @param investmentName    aplicação ou resgate: investimento da aba Investimentos que o
@@ -27,6 +30,9 @@ public record ImportPreviewResponse(String format, List<Item> items, int skipped
      */
     public record Item(LocalDate date, String description, BigDecimal amount, TransactionType type,
                        UUID categoryId, boolean duplicate, boolean transfer, UUID transferAccountId,
-                       String investmentName, boolean ownMoney) {
+                       String investmentName, boolean ownMoney, Existing existing) {
+    }
+
+    public record Existing(LocalDate date, String description) {
     }
 }

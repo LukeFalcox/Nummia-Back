@@ -93,4 +93,27 @@ class RecurringTransactionIntegrationTest extends IntegrationTest {
         assertThat(feb).isEqualTo(LocalDate.of(2027, 2, 28));
         assertThat(Recurrence.next(feb, 31)).isEqualTo(LocalDate.of(2027, 3, 31));
     }
+
+    @Test
+    void chargeAlreadyInTheAccountBecomesTheMonthOfTheSeries() throws Exception {
+        String token = registerUser();
+        String account = createAccount(token, "Conta", "5000");
+        String housing = categoryId(token, "EXPENSE", "Moradia");
+        LocalDate first = LocalDate.now().minusMonths(1);
+        createRecurring(token, account, housing, first, "Aluguel");
+        LocalDate due = Recurrence.next(first, first.getDayOfMonth());
+        // o banco cobrou três dias antes do dia previsto
+        postJson(token, "/api/transactions", """
+                {"type":"EXPENSE","amount":1200,"description":"Boleto aluguel centro","date":"%s","accountId":"%s","categoryId":"%s"}"""
+                .formatted(due.minusDays(3), account, housing)).andExpect(status().isCreated());
+
+        scheduler.run();
+
+        getJson(token, "/api/transactions?accountId=" + account)
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.content[0].description").value("Boleto aluguel centro"))
+                .andExpect(jsonPath("$.content[0].recurring").value(true))
+                .andExpect(jsonPath("$.content[0].nextOccurrence")
+                        .value(Recurrence.next(due, first.getDayOfMonth()).toString()));
+    }
 }
