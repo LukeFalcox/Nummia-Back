@@ -132,9 +132,9 @@ class OwnMoneyIntegrationTest extends IntegrationTest {
 
         getJson(token, "/api/analysis/summary?month=2026-12")
                 .andExpect(jsonPath("$.income").value(4100))
-                .andExpect(jsonPath("$.expense").value(5))
+                .andExpect(jsonPath("$.expense").value(0))
                 .andExpect(jsonPath("$.ownMoneyIn").value(42))
-                .andExpect(jsonPath("$.ownMoneyOut").value(0))
+                .andExpect(jsonPath("$.ownMoneyOut").value(5))
                 .andExpect(jsonPath("$.incomesByCategory[*].name", containsInAnyOrder("Salário", "Outras receitas")));
         getJson(token, "/api/transactions/" + yield).andExpect(jsonPath("$.ownMoney").value(true));
         // o dinheiro continua no saldo da conta
@@ -146,5 +146,41 @@ class OwnMoneyIntegrationTest extends IntegrationTest {
                  "categoryId":"%s","ownMoney":false}""".formatted(bank, investments))
                 .andExpect(jsonPath("$.ownMoney").value(false));
         getJson(token, "/api/analysis/summary?month=2026-12").andExpect(jsonPath("$.income").value(4130));
+    }
+
+    @Test
+    void dailyViewHasNothingFromInvestments() throws Exception {
+        String token = registerUser();
+        String bank = createAccount(token, "Banco", "1000");
+        String wallet = createAccount(token, "Carteira", "0");
+        String broker = JsonPath.read(postJson(token, "/api/accounts", """
+                {"name":"XP","type":"INVESTMENT","initialBalance":700}""").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        String salary = categoryId(token, "INCOME", "Salário");
+        String investments = categoryId(token, "INCOME", "Investimentos");
+        String other = categoryId(token, "EXPENSE", "Outras despesas");
+        create(token, "EXPENSE", "50", "Mercado", bank, other);
+        create(token, "INCOME", "300", "Salário", bank, salary);
+        create(token, "INCOME", "30", "Rendimento", bank, investments);
+        create(token, "EXPENSE", "5", "Taxa da corretora", broker, other);
+        String applied = create(token, "EXPENSE", "100", "Aplicação RDB", bank, other);
+        postJson(token, "/api/transactions/own-money", "{\"ids\":[\"%s\"],\"ownMoney\":true}".formatted(applied))
+                .andExpect(status().isOk());
+        for (String[] t : new String[][]{{"Saque", bank, wallet}, {"Para a XP", bank, broker}, {"Da XP", broker, bank}}) {
+            postJson(token, "/api/transactions", """
+                    {"type":"TRANSFER","amount":10,"description":"%s","date":"2026-12-10","accountId":"%s","destinationAccountId":"%s"}"""
+                    .formatted((Object[]) t)).andExpect(status().isCreated());
+        }
+
+        getJson(token, "/api/transactions?daily=true").andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].description", containsInAnyOrder("Mercado", "Salário", "Saque")))
+                .andExpect(jsonPath("$.totalElements").value(3));
+        getJson(token, "/api/transactions").andExpect(jsonPath("$.totalElements").value(8));
+        getJson(token, "/api/dashboard?month=2026-12")
+                .andExpect(jsonPath("$.recentTransactions[*].description", containsInAnyOrder("Mercado", "Salário", "Saque")))
+                .andExpect(jsonPath("$.summary.income").value(300))
+                .andExpect(jsonPath("$.summary.expense").value(50))
+                // 1000 - 50 + 300 + 30 - 100, sem a corretora; a ida e a volta da XP se anulam
+                .andExpect(jsonPath("$.summary.totalBalance").value(1180));
     }
 }

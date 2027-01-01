@@ -64,7 +64,7 @@ public class AccountService {
     public BigDecimal totalBalance(UUID userId, LocalDate until, PersonFilter who) {
         Map<UUID, BigDecimal> movements = movementsByAccount(userId, until);
         return Money.of(repository.findByUserIdAndArchivedFalseOrderByNameAsc(userId).stream()
-                .filter(a -> who.matches(a.getPersonId()))
+                .filter(a -> who.matches(a.getPersonId()) && a.getType() != AccountType.INVESTMENT)
                 .map(a -> balance(a, movements))
                 .reduce(BigDecimal.ZERO, BigDecimal::add));
     }

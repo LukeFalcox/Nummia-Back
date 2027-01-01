@@ -1,7 +1,12 @@
 package com.devfalco.nummia.transaction;
 
+import com.devfalco.nummia.account.AccountType;
 import com.devfalco.nummia.transaction.dto.TransactionFilter;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.JoinType;
+import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
+import jakarta.persistence.criteria.Root;
 import org.springframework.data.jpa.domain.Specification;
 
 import java.util.ArrayList;
@@ -36,7 +41,24 @@ final class TransactionSpecifications {
             }
             if (f.person().shared()) p.add(cb.isNull(root.get("personId")));
             else if (!f.person().all()) p.add(cb.equal(root.get("personId"), f.person().id()));
+            if (f.daily()) p.add(daily(root, cb));
             return cb.and(p.toArray(Predicate[]::new));
         };
+    }
+
+    /** A regra de {@link Transaction#isOutsideTotals()}, mais as transferências de ou para a corretora. */
+    private static Predicate daily(Root<Transaction> t, CriteriaBuilder cb) {
+        Path<AccountType> account = t.join("account").get("type");
+        Path<AccountType> destination = t.join("destinationAccount", JoinType.LEFT).get("type");
+        Path<String> category = t.join("category", JoinType.LEFT).get("name");
+        Path<Boolean> own = t.get("ownMoney");
+        Predicate bank = cb.notEqual(account, AccountType.INVESTMENT);
+        Predicate transfer = cb.and(cb.equal(t.get("type"), TransactionType.TRANSFER), bank,
+                cb.or(cb.isNull(destination), cb.notEqual(destination, AccountType.INVESTMENT)));
+        Predicate notInvestmentIncome = cb.or(cb.notEqual(t.get("type"), TransactionType.INCOME), cb.isNull(category),
+                cb.notEqual(cb.lower(category), Transaction.INVESTMENT_CATEGORY));
+        Predicate counted = cb.and(cb.notEqual(t.get("type"), TransactionType.TRANSFER),
+                cb.or(cb.isFalse(own), cb.and(cb.isNull(own), bank, notInvestmentIncome)));
+        return cb.or(transfer, counted);
     }
 }
