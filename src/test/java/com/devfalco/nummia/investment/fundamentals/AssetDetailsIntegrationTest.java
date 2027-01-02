@@ -146,6 +146,32 @@ class AssetDetailsIntegrationTest extends IntegrationTest {
     }
 
     @Test
+    void listsTheSectorAndTheFundType() throws Exception {
+        service.save(Kind.FUND, Map.of("BBBB11", new FundData("Fundo B", null, null, null, null, TODAY, null, null, null,
+                null, null, List.of(), List.of(new FundData.Slice(FundData.AssetKind.CREDIT, new BigDecimal("70")),
+                new FundData.Slice(FundData.AssetKind.CASH, new BigDecimal("20")),
+                new FundData.Slice(FundData.AssetKind.FUNDS, BigDecimal.TEN)), null, null, null, null, null, null, null)),
+                FundData::referenceDate);
+        service.save(Kind.COMPANY, Map.of("CCCC3", new CompanyData("Empresa C", "Bancos", TODAY, null, null, null, null,
+                null, null, null, 1, null)), CompanyData::referenceDate);
+        investment(InvestmentType.EQUITY, "BBBB11", "FII B", "10", "900");
+        investment(InvestmentType.EQUITY, "CCCC3F", "Empresa C", "10", "800");
+        investment(InvestmentType.EQUITY, "AAAA11", "FII A", "10", "700");
+        investment(InvestmentType.FIXED_INCOME, null, "CDB", null, "600");
+        int calls = quoteCalls.get();
+        getJson(token, "/api/investments").andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].fundType").value("PAPER"))
+                .andExpect(jsonPath("$[0].sector").doesNotExist())
+                .andExpect(jsonPath("$[1].sector").value("Bancos"))
+                .andExpect(jsonPath("$[1].fundType").doesNotExist())
+                // Fundo sem composição informada: sem tipo.
+                .andExpect(jsonPath("$[2].fundType").doesNotExist())
+                .andExpect(jsonPath("$[3].sector").doesNotExist());
+        // A lista não gasta consulta de cotação.
+        assertThat(quoteCalls.get()).isEqualTo(calls);
+    }
+
+    @Test
     void usesTheMarketQuoteWhenThereIsOne() throws Exception {
         UUID id = investment(InvestmentType.EQUITY, "AAAA11", "FII A", "10", "900");
         quotes.clear();

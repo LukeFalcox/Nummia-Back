@@ -14,6 +14,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +44,22 @@ public class FundamentalsService {
 
     public Optional<CompanyData> company(String ticker) {
         return find(ticker, Kind.COMPANY, CompanyData.class);
+    }
+
+    /** Setor da empresa ou tipo do fundo; um dos dois é sempre null. */
+    public record Classification(String sector, FundData.Type fundType) {
+    }
+
+    /** Vários códigos em uma consulta só, para a lista da carteira. Quem não está na base fica de fora. */
+    public Map<String, Classification> classify(Collection<String> tickers) {
+        if (tickers.isEmpty()) return Map.of();
+        Map<String, Classification> out = new HashMap<>();
+        for (AssetFundamentals f : repository.findByTickerIn(tickers)) {
+            out.put(f.getTicker(), f.getKind() == Kind.FUND
+                    ? new Classification(null, json.readValue(f.getData(), FundData.class).mainType())
+                    : new Classification(json.readValue(f.getData(), CompanyData.class).sector(), null));
+        }
+        return out;
     }
 
     /** A primeira busca depois de instalar ainda não terminou. */

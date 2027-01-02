@@ -9,6 +9,8 @@ import com.devfalco.nummia.investment.dto.InvestmentRequest;
 import com.devfalco.nummia.investment.dto.InvestmentResponse;
 import com.devfalco.nummia.investment.dto.InvestmentSummaryResponse;
 import com.devfalco.nummia.investment.dto.InvestmentSummaryResponse.TypeShare;
+import com.devfalco.nummia.investment.fundamentals.FundamentalsService;
+import com.devfalco.nummia.investment.fundamentals.FundamentalsService.Classification;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +22,7 @@ import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Carteira de investimentos: lançamentos manuais e totais (manuais + Open Finance). */
@@ -32,10 +35,18 @@ public class InvestmentService {
     private final InvestmentRepository repository;
     private final InvestmentIncomeService income;
     private final CryptoPriceService crypto;
+    private final FundamentalsService fundamentals;
 
     @Transactional(readOnly = true)
     public List<InvestmentResponse> list(UUID userId) {
-        return repository.findByUserIdOrderByBalanceDesc(userId).stream().map(InvestmentResponse::from).toList();
+        List<Investment> all = repository.findByUserIdOrderByBalanceDesc(userId);
+        Map<String, Classification> known = fundamentals.classify(
+                all.stream().map(AssetDetailsService::ticker).filter(Objects::nonNull).distinct().toList());
+        return all.stream().map(i -> {
+            String ticker = AssetDetailsService.ticker(i);
+            Classification c = ticker == null ? null : known.get(ticker);
+            return c == null ? InvestmentResponse.from(i) : InvestmentResponse.from(i, c.sector(), c.fundType());
+        }).toList();
     }
 
     @Transactional(readOnly = true)
