@@ -232,6 +232,8 @@ class BankFeedIntegrationTest extends IntegrationTest {
         old(token, bank, "INCOME", "50.00", d.plusDays(3), "Transferência Recebida - Bia Souza", in, null);
 
         assertThat(descriptions(token, "type=INCOME")).hasSize(5);
+        // Arquivar a repetida tira o saldo dela, mas os lançamentos seguem nos totais: o aviso continua.
+        archive(bank, true);
         String twice = body(token, "/api/open-finance/feeds");
         assertThat(JsonPath.<String>read(twice, "$[0].duplicate.accountName")).isEqualTo("Conta bancária");
 
@@ -266,10 +268,17 @@ class BankFeedIntegrationTest extends IntegrationTest {
         assertThat(descriptions(token, "type=INCOME")).hasSize(2);
         assertThat(JsonPath.<String>read(body(token, "/api/open-finance/feeds"), "$[0].suggestion.accountId")).isEqualTo(bank);
         postJson(token, "/api/open-finance/feeds/activate", fresh).andExpect(status().isUnprocessableEntity());
+        archive(bank, true);
+        postJson(token, "/api/open-finance/feeds/activate", fresh).andExpect(status().isUnprocessableEntity());
+        archive(bank, false);
         postJson(token, "/api/open-finance/feeds/activate", """
                 {"feeds":[{"feedId":"%s","accountId":"%s"},{"feedId":"%s","accountId":"%s"}]}"""
                 .formatted(conta, bank, cartao, card)).andExpect(status().isOk());
         assertThat(descriptions(token, "type=INCOME")).hasSize(3);
+    }
+
+    private void archive(String account, boolean archived) {
+        jdbc.update("update accounts set archived = ? where id = ?", archived, UUID.fromString(account));
     }
 
     /** Uma pessoa nova com o e-mail do MeuPluggy, que só um usuário pode ter. */

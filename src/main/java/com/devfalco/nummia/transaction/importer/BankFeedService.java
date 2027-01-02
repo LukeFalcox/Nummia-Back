@@ -167,10 +167,15 @@ public class BankFeedService {
 
     /** Escolher outra conta para um extrato que já foi importado deixaria tudo em dobro. */
     private Same checkNotElsewhere(UUID userId, BankFeed feed, UUID chosen) {
-        List<FinancialAccount> candidates = accounts.findByUserIdAndArchivedFalseOrderByNameAsc(userId).stream()
+        // As arquivadas também: os lançamentos delas continuam nas receitas e despesas.
+        List<FinancialAccount> candidates = accounts.findByUserIdOrderByNameAsc(userId).stream()
                 .filter(a -> (a.getType() == AccountType.CREDIT_CARD) == (feed.getKind() == BankFeed.Kind.CREDIT)).toList();
         Same has = sameTransactions(userId, feed, candidates);
         if (has != null && !has.account().getId().equals(chosen)) {
+            if (has.account().isArchived()) {
+                throw new BusinessException("Este extrato já está na conta arquivada “%s”. Desarquive essa conta e escolha-a em “Lançar em” para nada entrar em dobro."
+                        .formatted(has.account().getName()));
+            }
             throw new BusinessException("Este extrato já está na conta “%s”. Escolha essa conta em “Lançar em” para nada entrar em dobro."
                     .formatted(has.account().getName()));
         }
@@ -188,7 +193,7 @@ public class BankFeedService {
         if (created.size() < MIN_SAME) return Optional.empty();
         boolean card = f.getKind() == BankFeed.Kind.CREDIT;
         for (FinancialAccount a : mine) {
-            if (a.isArchived() || taken.contains(a.getId()) || (a.getType() == AccountType.CREDIT_CARD) != card) continue;
+            if (taken.contains(a.getId()) || (a.getType() == AccountType.CREDIT_CARD) != card) continue;
             List<Transaction> others = transactions.findByAccountAndPeriod(f.getUserId(), a.getId(), from, today);
             if (others.size() < MIN_SAME) continue;
             LocalDate first = others.stream().map(Transaction::getDate).min(Comparator.naturalOrder()).orElseThrow();
@@ -220,6 +225,7 @@ public class BankFeedService {
             FinancialAccount target = !feed.isActive() ? null
                     : duplicate(feed, accounts.findByUserIdOrderByNameAsc(userId), taken).orElse(null);
             if (target == null) throw new BusinessException("Este extrato não está repetido em outra conta.");
+            target.setArchived(false);
             UUID left = feed.getAccountId();
             List<ActivateRequest.Choice> again = feeds.findByConnectionId(feed.getConnectionId()).stream()
                     .filter(f -> f.isActive() && (f.getId().equals(feedId) || f.getKind() != feed.getKind()))

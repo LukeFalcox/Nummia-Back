@@ -28,7 +28,7 @@ Nunca coloque essas chaves no código: o repositório é público.
 Com o banco já conectado, abra **Contas e cartões > Extratos automáticos > Escolher contas**, confira em que conta do Nummia cada extrato vai cair e ligue. Dá para trazer até 12 meses.
 
 - O que já veio por OFX, CSV ou foi digitado é reconhecido por data, valor e texto, e não se repete. O que você apagar no Nummia não volta.
-- A tela sugere a conta que já tem esses lançamentos, mesmo que o nome dela não diga o banco, e a API não aceita ligar em outra. Quem já ficou com o extrato em dobro vê um aviso com o botão **Juntar**.
+- A tela sugere a conta que já tem esses lançamentos, mesmo que o nome dela não diga o banco, e a API não aceita ligar em outra. Quem já ficou com o extrato em dobro vê um aviso com o botão **Juntar**, mesmo que a conta repetida esteja arquivada: arquivar tira o saldo, mas não os lançamentos.
 - O saldo da conta ligada segue o do banco: a cada leitura, o saldo inicial é acertado para os dois baterem, mesmo com meses faltando no histórico. No cartão, vale o limite usado menos as parcelas que ainda vão cair.
 - Transferência para si, aplicação, resgate e compra de ações ficam fora de receitas e despesas, como na importação de arquivo.
 - Pagamento de fatura vira transferência da conta para o cartão. Os que já estavam como despesa também viram, porque as compras passam a vir no cartão.
