@@ -142,7 +142,8 @@ class BankFeedIntegrationTest extends IntegrationTest {
         // Saldos: o da corretora bate com o do banco; o do cartão é a fatura aberta, sem as parcelas futuras.
         assertThat(balance(token, "XP Banking")).isEqualByComparingTo("310.00");
         assertThat(balance(token, "Cartão Nubank")).isEqualByComparingTo("-65.10");
-        BigDecimal before = balance(token, "Conta do dia a dia");
+        // A que já existia também passa a seguir o banco, mesmo sem ter o histórico inteiro.
+        assertThat(balance(token, "Conta do dia a dia")).isEqualByComparingTo("1000.00");
 
         // De novo: nada muda.
         postJson(token, "/api/open-finance/feeds/sync", "").andExpect(jsonPath("$.created").value(0))
@@ -156,7 +157,7 @@ class BankFeedIntegrationTest extends IntegrationTest {
         postJson(token, "/api/open-finance/feeds/sync", "").andExpect(jsonPath("$.created").value(0));
         assertThat(descriptions(token, "search=Musica")).isEmpty();
         assertThat(balance(token, "Cartão Nubank")).isEqualByComparingTo("-41.30");
-        assertThat(balance(token, "Conta do dia a dia")).isEqualByComparingTo(before.add(new BigDecimal("12")));
+        assertThat(balance(token, "Conta do dia a dia")).isEqualByComparingTo("1000.00");
 
         // Autorização refeita: a conta e todos os lançamentos voltam com outros ids.
         when(pluggy.listAccounts("nu")).thenReturn(List.of(account("nu-conta-b", "BANK", "1-9", "1000.00"),
@@ -193,7 +194,9 @@ class BankFeedIntegrationTest extends IntegrationTest {
         when(pluggy.getItem(any())).thenAnswer(i -> item(i.getArgument(0), "Nubank"));
         when(pluggy.listInvestments(any())).thenReturn(List.of());
         when(pluggy.listAccounts("nu2")).thenReturn(List.of(account("n2-conta", "BANK", "0001/2", "500.00"),
-                account("n2-cartao", "CREDIT", "6666", "0.00")));
+                // R$ 100 usados do limite, e R$ 40 deles são parcela que só cai depois.
+                new PluggyClient.Account("n2-cartao", "CREDIT", null, "gold", null, "6666", new BigDecimal("100.00"), "BRL",
+                        new PluggyClient.CreditData(null, null, new BigDecimal("1000.00"), new BigDecimal("900.00")))));
         LocalDate d = TODAY.minusDays(20);
         when(pluggy.listTransactions(eq("n2-conta"), any())).thenReturn(List.of(
                 tx("a1", d, "CREDIT", "3000.00", "Transferência Recebida|12.345.678 ANA SOUZA LIMA", null),
@@ -203,11 +206,13 @@ class BankFeedIntegrationTest extends IntegrationTest {
                 tx("a5", d.plusDays(12), "CREDIT", "70.00", "Transferência Recebida|Bia Souza", null)));
         when(pluggy.listTransactions(eq("n2-cartao"), any())).thenReturn(List.of(
                 tx("b1", d.minusDays(5), "DEBIT", "90.00", "Loja Azul", null),
-                tx("b2", d.plusDays(2), "CREDIT", "-90.00", "Pagamento recebido", null)));
+                tx("b2", d.plusDays(2), "CREDIT", "-90.00", "Pagamento recebido", null),
+                tx("b3", d.plusDays(4), "DEBIT", "60.00", "Loja Verde", null),
+                pending("b4", TODAY.plusDays(15), "DEBIT", "40.00", "Loja Roxa 2/2")));
 
         String token = personal();
         String bank = JsonPath.read(postJson(token, "/api/accounts", """
-                {"name":"Conta bancária","type":"CHECKING","initialBalance":0}""")
+                {"name":"Conta bancária","type":"CHECKING","initialBalance":12000}""")
                 .andReturn().getResponse().getContentAsString(), "$.id");
         String in = categoryId(token, "INCOME", "Outras receitas"), out = categoryId(token, "EXPENSE", "Outras despesas");
         postJson(token, "/api/open-finance/connections", "{\"itemId\":\"nu2\"}").andExpect(status().isCreated());
@@ -215,34 +220,56 @@ class BankFeedIntegrationTest extends IntegrationTest {
         assertThat(JsonPath.<List<String>>read(none, "$[*].suggestion.accountId")).isEmpty();
         String conta = JsonPath.read(none, "$[0].id"), cartao = JsonPath.read(none, "$[1].id");
 
+        // Ligado numa conta nova com o extrato também na "Conta bancária": tudo em dobro.
+        String fresh = """
+                {"feeds":[{"feedId":"%s"},{"feedId":"%s"}]}""".formatted(conta, cartao);
+        postJson(token, "/api/open-finance/feeds/activate", fresh).andExpect(status().isOk());
+        assertThat(JsonPath.<List<Object>>read(body(token, "/api/open-finance/feeds"), "$[*].duplicate")).isEmpty();
+        postJson(token, "/api/open-finance/feeds/" + conta + "/merge", "").andExpect(status().isUnprocessableEntity());
         old(token, bank, "INCOME", "3000.00", d, "Transferência Recebida - 12.345.678 ANA SOUZA LIMA - 12.345.678/0001-10", in, null);
         old(token, bank, "EXPENSE", "20.00", d.plusDays(1), "Compra no débito - PADARIA SOL", out, null);
         String payment = old(token, bank, "EXPENSE", "90.00", d.plusDays(2), "Pagamento de fatura", out, null);
         old(token, bank, "INCOME", "50.00", d.plusDays(3), "Transferência Recebida - Bia Souza", in, null);
 
-        // Quem ligou numa conta nova ficou com tudo em dobro; desligar apagando desfaz.
-        postJson(token, "/api/open-finance/feeds/activate", """
-                {"feeds":[{"feedId":"%s"},{"feedId":"%s"}]}""".formatted(conta, cartao)).andExpect(status().isOk());
         assertThat(descriptions(token, "type=INCOME")).hasSize(5);
+        String twice = body(token, "/api/open-finance/feeds");
+        assertThat(JsonPath.<String>read(twice, "$[0].duplicate.accountName")).isEqualTo("Conta bancária");
+
+        // Um clique junta tudo na conta que já existia, com o cartão no mesmo lugar, e arquiva a que sobrou.
+        postJson(token, "/api/open-finance/feeds/" + conta + "/merge", "").andExpect(status().isOk())
+                .andExpect(jsonPath("$.created").value(3)).andExpect(jsonPath("$.converted").value(1));
+        assertThat(descriptions(token, "type=INCOME")).hasSize(3);
+        getJson(token, "/api/transactions/" + payment).andExpect(jsonPath("$.type").value("TRANSFER"));
+        assertThat(JsonPath.<List<String>>read(body(token, "/api/accounts"), "$[*].name"))
+                .containsExactlyInAnyOrder("Cartão Nubank", "Conta bancária");
+        String once = body(token, "/api/open-finance/feeds");
+        assertThat(JsonPath.<List<Object>>read(once, "$[*].duplicate")).isEmpty();
+        assertThat(JsonPath.<String>read(once, "$[0].accountId")).isEqualTo(bank);
+        String card = JsonPath.read(once, "$[1].accountId");
+
+        // O saldo inicial de R$ 12 mil estava errado: agora vale o do banco, menos o que se deve no cartão.
+        assertThat(balance(token, "Conta bancária")).isEqualByComparingTo("500.00");
+        assertThat(balance(token, "Cartão Nubank")).isEqualByComparingTo("-60.00");
+        getJson(token, "/api/dashboard").andExpect(jsonPath("$.summary.totalBalance").value(440.0))
+                .andExpect(jsonPath("$.summary.accountsBalance").value(500.0))
+                .andExpect(jsonPath("$.summary.cardsBalance").value(-60.0));
+
+        // Um gasto lançado à mão depois do que o banco mandou conta por cima.
+        old(token, bank, "EXPENSE", "5.00", TODAY, "Café", out, null);
+        postJson(token, "/api/open-finance/feeds/sync", "").andExpect(status().isOk());
+        assertThat(balance(token, "Conta bancária")).isEqualByComparingTo("495.00");
+
+        // Desligou e quer ligar de novo: a tela sugere a conta certa, e a API não aceita outra.
         for (String f : List.of(conta, cartao)) {
             deleteReq(token, "/api/open-finance/feeds/" + f + "?removeTransactions=true").andExpect(status().isNoContent());
         }
         assertThat(descriptions(token, "type=INCOME")).hasSize(2);
-
-        // Já existe uma conta "Nubank", vazia, mas o extrato está na "Conta bancária".
-        String feeds = body(token, "/api/open-finance/feeds");
-        assertThat(JsonPath.<String>read(feeds, "$[0].suggestion.accountId")).isEqualTo(bank);
-        String card = JsonPath.read(feeds, "$[1].suggestion.accountId");
+        assertThat(JsonPath.<String>read(body(token, "/api/open-finance/feeds"), "$[0].suggestion.accountId")).isEqualTo(bank);
+        postJson(token, "/api/open-finance/feeds/activate", fresh).andExpect(status().isUnprocessableEntity());
         postJson(token, "/api/open-finance/feeds/activate", """
                 {"feeds":[{"feedId":"%s","accountId":"%s"},{"feedId":"%s","accountId":"%s"}]}"""
-                .formatted(conta, bank, cartao, card))
-                .andExpect(jsonPath("$.created").value(2)).andExpect(jsonPath("$.converted").value(1));
+                .formatted(conta, bank, cartao, card)).andExpect(status().isOk());
         assertThat(descriptions(token, "type=INCOME")).hasSize(3);
-        getJson(token, "/api/transactions/" + payment).andExpect(jsonPath("$.type").value("TRANSFER"));
-
-        // A conta criada a mais fica vazia e pode ser excluída.
-        String extra = JsonPath.<List<String>>read(body(token, "/api/accounts"), "$[?(@.name == 'Nubank')].id").getFirst();
-        deleteReq(token, "/api/accounts/" + extra).andExpect(status().isNoContent());
     }
 
     /** Uma pessoa nova com o e-mail do MeuPluggy, que só um usuário pode ter. */

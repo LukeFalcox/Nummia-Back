@@ -17,6 +17,7 @@ import com.devfalco.nummia.transaction.Transaction;
 import com.devfalco.nummia.transaction.TransactionRepository;
 import com.devfalco.nummia.transaction.TransactionType;
 import com.devfalco.nummia.transaction.importer.BankFeedDtos.ActivateRequest;
+import com.devfalco.nummia.transaction.importer.BankFeedDtos.Duplicate;
 import com.devfalco.nummia.transaction.importer.BankFeedDtos.FeedResponse;
 import com.devfalco.nummia.transaction.importer.BankFeedDtos.Suggestion;
 import com.devfalco.nummia.transaction.importer.BankFeedDtos.SyncResult;
@@ -37,6 +38,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -121,7 +123,9 @@ public class BankFeedService {
                 }
             }
             Suggestion s = suggestions.get(feed.getId());
+            Same same = checkNotElsewhere(userId, feed, choice.accountId());
             LocalDate start = choice.startDate() != null ? choice.startDate()
+                    : same != null ? same.start()
                     : choice.accountId() != null ? startFor(userId, choice.accountId()) : oldest;
             if (start.isAfter(today())) throw new BusinessException("A data inicial não pode ser no futuro.");
             chosen.add(new Activation(feed, choice.accountId(), start.isBefore(oldest) ? oldest : start, s));
@@ -149,10 +153,86 @@ public class BankFeedService {
             for (Activation a : chosen) {
                 PluggyClient.Account account = remoteAccounts.get(a.feed().getId());
                 total = total.plus(importer.run(a.feed().getId(), account, remote.get(a.feed().getId()), a.start(),
-                        today(), a.accountId() == null));
+                        today()));
+            }
+            // Depois de todas: o cartão pode mudar o pagamento que saiu da conta.
+            for (Activation a : chosen) {
+                importer.matchBalance(a.feed().getId(), remoteAccounts.get(a.feed().getId()),
+                        remote.get(a.feed().getId()), today(), a.accountId() == null);
             }
             audit.log(userId, "BANK_FEEDS_ENABLED", "BankFeed", null, chosen.size() + " contas");
             return total;
+        });
+    }
+
+    /** Escolher outra conta para um extrato que já foi importado deixaria tudo em dobro. */
+    private Same checkNotElsewhere(UUID userId, BankFeed feed, UUID chosen) {
+        List<FinancialAccount> candidates = accounts.findByUserIdAndArchivedFalseOrderByNameAsc(userId).stream()
+                .filter(a -> (a.getType() == AccountType.CREDIT_CARD) == (feed.getKind() == BankFeed.Kind.CREDIT)).toList();
+        Same has = sameTransactions(userId, feed, candidates);
+        if (has != null && !has.account().getId().equals(chosen)) {
+            throw new BusinessException("Este extrato já está na conta “%s”. Escolha essa conta em “Lançar em” para nada entrar em dobro."
+                    .formatted(has.account().getName()));
+        }
+        return has;
+    }
+
+    /** A conta (sem extrato automático) que já tinha os lançamentos que este extrato criou de novo. */
+    private Optional<FinancialAccount> duplicate(BankFeed f, List<FinancialAccount> mine, Set<UUID> taken) {
+        LocalDate today = today(), from = today.minusDays(COMPARE_DAYS);
+        List<Transaction> created = transactions.findAllById(entries.findByFeedId(f.getId()).stream()
+                        .filter(e -> e.getOrigin() == BankFeedEntry.Origin.CREATED && e.getTransactionId() != null
+                                && !e.getDate().isBefore(from))
+                        .map(BankFeedEntry::getTransactionId).toList()).stream()
+                .filter(t -> t.getType() != TransactionType.TRANSFER).toList();
+        if (created.size() < MIN_SAME) return Optional.empty();
+        boolean card = f.getKind() == BankFeed.Kind.CREDIT;
+        for (FinancialAccount a : mine) {
+            if (a.isArchived() || taken.contains(a.getId()) || (a.getType() == AccountType.CREDIT_CARD) != card) continue;
+            List<Transaction> others = transactions.findByAccountAndPeriod(f.getUserId(), a.getId(), from, today);
+            if (others.size() < MIN_SAME) continue;
+            LocalDate first = others.stream().map(Transaction::getDate).min(Comparator.naturalOrder()).orElseThrow();
+            LocalDate last = others.stream().map(Transaction::getDate).max(Comparator.naturalOrder()).orElseThrow();
+            List<String> free = others.stream().map(BankFeedService::key).collect(Collectors.toCollection(ArrayList::new));
+            List<Transaction> covered = created.stream()
+                    .filter(t -> !t.getDate().isBefore(first) && !t.getDate().isAfter(last)).toList();
+            long same = covered.stream().filter(t -> free.remove(key(t))).count();
+            if (same >= MIN_SAME && same * 2 >= covered.size()) return Optional.of(a);
+        }
+        return Optional.empty();
+    }
+
+    private static String key(Transaction t) {
+        return t.getDate() + " " + t.getType() + " " + t.getAmount().setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * Junta o extrato repetido na conta que já tinha os lançamentos: desfaz o que ele criou, junto com o
+     * cartão da mesma conexão (o pagamento da fatura liga os dois), e liga tudo de novo no lugar certo.
+     * Numa transação só: se algo falhar, fica como estava.
+     */
+    public SyncResult merge(UUID userId, UUID feedId) {
+        checkAvailable(userId);
+        return tx.execute(s -> {
+            BankFeed feed = owned(userId, feedId);
+            Set<UUID> taken = feeds.findByUserIdOrderByCreatedAtAsc(userId).stream().map(BankFeed::getAccountId)
+                    .filter(Objects::nonNull).collect(Collectors.toSet());
+            FinancialAccount target = !feed.isActive() ? null
+                    : duplicate(feed, accounts.findByUserIdOrderByNameAsc(userId), taken).orElse(null);
+            if (target == null) throw new BusinessException("Este extrato não está repetido em outra conta.");
+            UUID left = feed.getAccountId();
+            List<ActivateRequest.Choice> again = feeds.findByConnectionId(feed.getConnectionId()).stream()
+                    .filter(f -> f.isActive() && (f.getId().equals(feedId) || f.getKind() != feed.getKind()))
+                    .map(f -> new ActivateRequest.Choice(f.getId(),
+                            f.getId().equals(feedId) ? target.getId() : f.getAccountId(), f.getStartDate())).toList();
+            again.forEach(c -> deactivate(userId, c.feedId(), true));
+            feeds.flush();
+            SyncResult result = activate(userId, new ActivateRequest(again));
+            transactions.flush();
+            if (!transactions.existsByAccountIdOrDestinationAccountId(left, left)) {
+                accounts.findByIdAndUserId(left, userId).ifPresent(a -> a.setArchived(true));
+            }
+            return result;
         });
     }
 
@@ -176,6 +256,7 @@ public class BankFeedService {
         SyncResult total = SyncResult.NONE;
         List<BankFeed> active = feeds.findByConnectionId(connectionId).stream().filter(BankFeed::isActive)
                 .sorted(Comparator.comparing(BankFeed::getKind)).toList();
+        Map<UUID, List<PluggyClient.Transaction>> read = new LinkedHashMap<>();
         for (BankFeed f : active) {
             PluggyClient.Account account = remote.get(f.getExternalId());
             if (account == null) continue; // autorização vencida ou conta encerrada
@@ -189,8 +270,11 @@ public class BankFeedService {
             if (f.getStartDate() != null && from.isBefore(f.getStartDate())) from = f.getStartDate();
             LocalDate start = from;
             List<PluggyClient.Transaction> rows = pluggy.listTransactions(f.getExternalId(), start);
-            total = total.plus(tx.execute(s -> importer.run(f.getId(), account, rows, start, today(), false)));
+            total = total.plus(tx.execute(s -> importer.run(f.getId(), account, rows, start, today())));
+            read.put(f.getId(), rows);
         }
+        tx.executeWithoutResult(s -> active.stream().filter(f -> read.containsKey(f.getId())).forEach(f ->
+                importer.matchBalance(f.getId(), remote.get(f.getExternalId()), read.get(f.getId()), today(), false)));
         return total;
     }
 
@@ -203,7 +287,22 @@ public class BankFeedService {
         tx.executeWithoutResult(s -> {
             BankFeed feed = owned(userId, feedId);
             List<BankFeedEntry> known = entries.findByFeedId(feedId);
-            if (removeTransactions) undo(feed, known);
+            if (removeTransactions) {
+                // O saldo fica como estava: apagar lançamentos não muda o dinheiro que há no banco.
+                FinancialAccount account = feed.getAccountId() == null ? null
+                        : accounts.findByIdAndUserId(feed.getAccountId(), userId).orElse(null);
+                BigDecimal before = account == null ? null : accountService.balanceAt(account, today());
+                Set<FinancialAccount> touched = undo(feed, known);
+                transactions.flush();
+                if (account != null) {
+                    touched.add(account);
+                    account.setInitialBalance(account.getInitialBalance()
+                            .add(before.subtract(accountService.balanceAt(account, today()))));
+                }
+                // Conta que ficou sem nada não guarda um saldo que é de outra.
+                touched.stream().filter(a -> !transactions.existsByAccountIdOrDestinationAccountId(a.getId(), a.getId()))
+                        .forEach(a -> a.setInitialBalance(BigDecimal.ZERO));
+            }
             entries.deleteAll(known);
             feed.setAccountId(null);
             feed.setStartDate(null);
@@ -212,10 +311,12 @@ public class BankFeedService {
         });
     }
 
-    private void undo(BankFeed feed, List<BankFeedEntry> known) {
+    /** @return contas que perderam lançamentos */
+    private Set<FinancialAccount> undo(BankFeed feed, List<BankFeedEntry> known) {
+        Set<FinancialAccount> touched = new HashSet<>();
         Set<UUID> ids = known.stream().map(BankFeedEntry::getTransactionId).filter(Objects::nonNull)
                 .collect(Collectors.toSet());
-        if (ids.isEmpty()) return;
+        if (ids.isEmpty()) return touched;
         Map<UUID, BankFeedEntry> shared = entries.usedByOthers(feed.getId(), ids).stream()
                 .collect(Collectors.toMap(BankFeedEntry::getTransactionId, e -> e, (a, b) -> a));
         Map<UUID, Transaction> byId = transactions.findAllById(ids).stream()
@@ -226,7 +327,11 @@ public class BankFeedService {
             if (e.getOrigin() == BankFeedEntry.Origin.CREATED) {
                 BankFeedEntry other = shared.get(t.getId());
                 // O outro lado (a fatura no cartão) ainda usa: fica com ele, que apaga quando for desligado.
-                if (other == null) transactions.delete(t);
+                if (other == null) {
+                    touched.add(t.getAccount());
+                    if (t.getDestinationAccount() != null) touched.add(t.getDestinationAccount());
+                    transactions.delete(t);
+                }
                 else if (other.getOrigin() == BankFeedEntry.Origin.MATCHED) other.setOrigin(BankFeedEntry.Origin.CREATED);
             } else if (e.getOrigin() == BankFeedEntry.Origin.CONVERTED && t.getType() == TransactionType.TRANSFER
                     && e.getPreviousCategoryId() != null) {
@@ -237,6 +342,7 @@ public class BankFeedService {
                 });
             }
         }
+        return touched;
     }
 
     // ---------- contas oferecidas ----------
@@ -313,6 +419,8 @@ public class BankFeedService {
                 .map(f -> {
                     String institution = institution(institutions.get(f.getConnectionId()), f);
                     Suggestion suggestion = null;
+                    Duplicate duplicate = !compare || !f.isActive() ? null : duplicate(f, mine, taken)
+                            .map(a -> new Duplicate(a.getId(), a.getName())).orElse(null);
                     if (!f.isActive()) {
                         boolean emptyTwin = f.getKind() == BankFeed.Kind.BANK && f.getBalance() != null
                                 && f.getBalance().signum() == 0 && all.stream().anyMatch(o -> o != f
@@ -324,7 +432,7 @@ public class BankFeedService {
                     }
                     return new FeedResponse(f.getId(), f.getConnectionId(), institution, f.getName(), f.getNumber(),
                             f.getKind(), f.getBalance(), f.getAccountId(), names.get(f.getAccountId()),
-                            f.getStartDate(), f.getLastSyncedAt(), suggestion);
+                            f.getStartDate(), f.getLastSyncedAt(), suggestion, duplicate);
                 }).toList();
     }
 
@@ -335,7 +443,8 @@ public class BankFeedService {
         List<FinancialAccount> candidates = mine.stream().filter(a -> !a.isArchived() && !taken.contains(a.getId())
                 && (a.getType() == AccountType.CREDIT_CARD) == card).toList();
         // O nome pode não dizer o banco ("Conta bancária"): os lançamentos já importados dizem.
-        FinancialAccount same = compare && !emptyTwin ? sameTransactions(userId, f, candidates) : null;
+        Same found = compare && !emptyTwin ? sameTransactions(userId, f, candidates) : null;
+        FinancialAccount same = found == null ? null : found.account();
         if (same == null) {
             same = candidates.stream()
                     .filter(a -> mentions(a.getInstitution(), bank) || mentions(a.getName(), bank))
@@ -346,11 +455,18 @@ public class BankFeedService {
                 : AccountType.CHECKING;
         String name = truncate(card ? "Cartão " + institution : institution, 60);
         return new Suggestion(!emptyTwin, same == null ? null : same.getId(), name, type,
-                same == null ? today().minusMonths(MAX_MONTHS) : startFor(userId, same.getId()));
+                found != null ? found.start() : same == null ? today().minusMonths(MAX_MONTHS) : startFor(userId, same.getId()));
+    }
+
+    /** @param last dia do último lançamento em comum: é dali que o extrato continua */
+    private record Same(FinancialAccount account, LocalDate last) {
+        LocalDate start() {
+            return last.minusDays(OVERLAP_DAYS);
+        }
     }
 
     /** A conta em que já está pelo menos metade do extrato do banco, no período que ela cobre. */
-    private FinancialAccount sameTransactions(UUID userId, BankFeed f, List<FinancialAccount> candidates) {
+    private Same sameTransactions(UUID userId, BankFeed f, List<FinancialAccount> candidates) {
         LocalDate today = today(), from = today.minusDays(COMPARE_DAYS);
         Map<FinancialAccount, List<Transaction>> existing = new LinkedHashMap<>();
         for (FinancialAccount a : candidates) {
@@ -368,16 +484,18 @@ public class BankFeedService {
             log.warn("Não foi possível comparar o extrato {}: {}", f.getId(), e.getMessage());
             return null;
         }
-        FinancialAccount best = null;
+        Same best = null;
         int most = MIN_SAME - 1;
         for (var e : existing.entrySet()) {
             LocalDate first = e.getValue().stream().map(Transaction::getDate).min(Comparator.naturalOrder()).orElseThrow();
             LocalDate last = e.getValue().stream().map(Transaction::getDate).max(Comparator.naturalOrder()).orElseThrow();
             List<BankFeedRow> covered = rows.stream()
                     .filter(r -> !r.date().isBefore(first) && !r.date().isAfter(last)).toList();
-            int same = new BankFeedMatcher(e.getKey().getId(), e.getValue()).match(covered, Set.of()).size();
+            Map<String, Transaction> found = new BankFeedMatcher(e.getKey().getId(), e.getValue()).match(covered, Set.of());
+            int same = found.size();
             if (same > most && same * 2 >= covered.size()) {
-                best = e.getKey();
+                best = new Same(e.getKey(), found.values().stream().map(Transaction::getDate)
+                        .max(Comparator.naturalOrder()).orElseThrow());
                 most = same;
             }
         }

@@ -70,12 +70,14 @@ public class AnalysisService {
         BigDecimal expense = totals.expense();
         BigDecimal result = income.subtract(expense);
         LocalDate balanceDate = m.equals(YearMonth.now()) ? LocalDate.now() : to;
-        return new FinancialSummary(m, accounts.totalBalance(userId, balanceDate, who), income, expense, result,
+        AccountService.TotalBalance balance = accounts.totalBalance(userId, balanceDate, who);
+        return new FinancialSummary(m, balance.total(), income, expense, result,
                 income.signum() > 0 ? Money.percentage(result, income) : Money.zero(),
                 shares(transactions.totalsByCategory(userId, TransactionType.EXPENSE, from, to, who), expense),
                 shares(transactions.totalsByCategory(userId, TransactionType.INCOME, from, to, who), income),
                 Money.of(transactions.sumOwnMoney(userId, TransactionType.EXPENSE, from, to, who)),
-                Money.of(transactions.sumOwnMoney(userId, TransactionType.INCOME, from, to, who)));
+                Money.of(transactions.sumOwnMoney(userId, TransactionType.INCOME, from, to, who)),
+                balance.accounts(), balance.cards());
     }
 
     /** Receitas e despesas dos últimos {@code months} meses (inclusive o mês informado). */

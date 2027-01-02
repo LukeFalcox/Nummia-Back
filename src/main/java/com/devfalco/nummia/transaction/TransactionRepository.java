@@ -135,9 +135,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
     List<Transaction> findByTypeAndPeriod(UUID userId, TransactionType type, LocalDate from, LocalDate to);
 
     @EntityGraph(attributePaths = {"account", "destinationAccount", "category"})
-    /** Mais recentes do dia a dia (ver TransactionFilter.daily) até a data; parcelas futuras ficam de fora. */
+    /** Mais recentes do dia a dia (ver TransactionFilter.daily) no período; parcelas futuras ficam de fora. */
     @Query("""
-            select t from Transaction t where t.userId = :userId and t.date <= :until
+            select t from Transaction t where t.userId = :userId and t.date between :from and :until
               and """ + OUTSIDE_TOTALS + """
                = false
               and (t.type <> com.devfalco.nummia.transaction.TransactionType.TRANSFER
@@ -147,7 +147,7 @@ public interface TransactionRepository extends JpaRepository<Transaction, UUID>,
               and (:#{#who.all()} = true or (:#{#who.shared()} = true and t.personId is null)
                    or t.personId = :#{#who.id()})
             order by t.date desc, t.createdAt desc""")
-    List<Transaction> findRecent(UUID userId, LocalDate until, PersonFilter who, Pageable pageable);
+    List<Transaction> findRecent(UUID userId, LocalDate from, LocalDate until, PersonFilter who, Pageable pageable);
 
     List<Transaction> findByUserIdAndInstallmentGroup(UUID userId, UUID installmentGroup);
 

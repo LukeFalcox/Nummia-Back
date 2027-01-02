@@ -62,7 +62,8 @@ public class PluggyClient {
                           String number, BigDecimal balance, String currencyCode, CreditData creditData) {
     }
 
-    public record CreditData(String balanceCloseDate, String balanceDueDate, BigDecimal creditLimit) {
+    public record CreditData(String balanceCloseDate, String balanceDueDate, BigDecimal creditLimit,
+                             BigDecimal availableCreditLimit) {
     }
 
     /**

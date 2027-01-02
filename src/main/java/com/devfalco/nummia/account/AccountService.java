@@ -59,14 +59,30 @@ public class AccountService {
         return response(a, balance(a, movementsByAccount(userId, LocalDate.now())));
     }
 
-    /** Saldo consolidado das contas ativas (da pessoa filtrada) na data informada. */
     @Transactional(readOnly = true)
-    public BigDecimal totalBalance(UUID userId, LocalDate until, PersonFilter who) {
+    public BigDecimal balanceAt(FinancialAccount a, LocalDate until) {
+        return balance(a, movementsByAccount(a.getUserId(), until));
+    }
+
+    /** @param cards negativo = o que se deve nos cartões; nulo = não há cartão */
+    public record TotalBalance(BigDecimal accounts, BigDecimal cards) {
+        public BigDecimal total() {
+            return cards == null ? accounts : accounts.add(cards);
+        }
+    }
+
+    /** Saldo consolidado das contas ativas (da pessoa filtrada) na data informada, sem a corretora. */
+    @Transactional(readOnly = true)
+    public TotalBalance totalBalance(UUID userId, LocalDate until, PersonFilter who) {
         Map<UUID, BigDecimal> movements = movementsByAccount(userId, until);
-        return Money.of(repository.findByUserIdAndArchivedFalseOrderByNameAsc(userId).stream()
-                .filter(a -> who.matches(a.getPersonId()) && a.getType() != AccountType.INVESTMENT)
-                .map(a -> balance(a, movements))
-                .reduce(BigDecimal.ZERO, BigDecimal::add));
+        BigDecimal accounts = BigDecimal.ZERO, cards = null;
+        for (FinancialAccount a : repository.findByUserIdAndArchivedFalseOrderByNameAsc(userId)) {
+            if (!who.matches(a.getPersonId()) || a.getType() == AccountType.INVESTMENT) continue;
+            BigDecimal balance = balance(a, movements);
+            if (a.getType() != AccountType.CREDIT_CARD) accounts = accounts.add(balance);
+            else cards = cards == null ? balance : cards.add(balance);
+        }
+        return new TotalBalance(Money.of(accounts), cards == null ? null : Money.of(cards));
     }
 
     @Transactional

@@ -18,6 +18,9 @@ public record FinancialSummary(
         /* Dinheiro da própria pessoa que saiu (aplicado, enviado para outra conta sua) e que voltou,
            mais a receita de investimentos; não entra nas receitas nem nas despesas. */
         BigDecimal ownMoneyOut,
-        BigDecimal ownMoneyIn
+        BigDecimal ownMoneyIn,
+        /* As duas partes do totalBalance. cardsBalance: negativo = a pagar; nulo = sem cartão. */
+        BigDecimal accountsBalance,
+        BigDecimal cardsBalance
 ) {
 }
