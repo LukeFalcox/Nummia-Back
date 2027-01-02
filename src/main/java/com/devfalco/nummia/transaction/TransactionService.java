@@ -81,8 +81,9 @@ public class TransactionService {
     }
 
     @Transactional(readOnly = true)
-    public List<TransactionResponse> recent(UUID userId, int limit, PersonFilter who) {
-        return repository.findRecent(userId, java.time.LocalDate.now(), who, PageRequest.of(0, limit)).stream()
+    public List<TransactionResponse> recent(UUID userId, java.time.YearMonth month, int limit, PersonFilter who) {
+        java.time.LocalDate today = java.time.LocalDate.now(), end = month.atEndOfMonth();
+        return repository.findRecent(userId, month.atDay(1), end.isAfter(today) ? today : end, who, PageRequest.of(0, limit)).stream()
                 .map(TransactionResponse::from).toList();
     }
 

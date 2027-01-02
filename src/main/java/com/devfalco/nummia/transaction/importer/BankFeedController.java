@@ -46,6 +46,12 @@ public class BankFeedController {
         return service.syncAll(currentUser.dataOwnerId());
     }
 
+    @Operation(summary = "Passa o extrato para a conta que já tinha os mesmos lançamentos e apaga a repetição")
+    @PostMapping("/{id}/merge")
+    public BankFeedDtos.SyncResult merge(@PathVariable UUID id) {
+        return service.merge(currentUser.dataOwnerId(), id);
+    }
+
     @Operation(summary = "Desliga uma conta; removeTransactions apaga também o que veio por ela")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)

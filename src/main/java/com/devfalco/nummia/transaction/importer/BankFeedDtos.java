@@ -22,10 +22,16 @@ public final class BankFeedDtos {
      * @param balance    saldo informado pelo banco; no cartão, o limite usado
      * @param accountId  conta do Nummia que recebe os lançamentos; nulo = desligado
      * @param suggestion o que a tela já deixa escolhido, só enquanto está desligado
+     * @param duplicate  só quando está ligado numa conta e o extrato já existia em outra
      */
     public record FeedResponse(UUID id, UUID connectionId, String institution, String name, String number,
                                BankFeed.Kind kind, BigDecimal balance, UUID accountId, String accountName,
-                               LocalDate startDate, Instant lastSyncedAt, Suggestion suggestion) {
+                               LocalDate startDate, Instant lastSyncedAt, Suggestion suggestion,
+                               Duplicate duplicate) {
+    }
+
+    /** Outra conta do Nummia com os mesmos lançamentos: tudo está contando em dobro. */
+    public record Duplicate(UUID accountId, String accountName) {
     }
 
     /**

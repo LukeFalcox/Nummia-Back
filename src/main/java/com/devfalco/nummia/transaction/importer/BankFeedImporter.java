@@ -1,6 +1,7 @@
 package com.devfalco.nummia.transaction.importer;
 
 import com.devfalco.nummia.account.AccountRepository;
+import com.devfalco.nummia.account.AccountService;
 import com.devfalco.nummia.account.AccountType;
 import com.devfalco.nummia.account.FinancialAccount;
 import com.devfalco.nummia.bill.BillRepository;
@@ -61,14 +62,14 @@ class BankFeedImporter {
     private final OwnMoneyService ownMoney;
     private final HouseholdPeople people;
     private final BillRepository bills;
+    private final AccountService accountService;
 
     /**
-     * @param from       primeiro dia pedido à Pluggy
-     * @param newAccount a conta do Nummia acabou de ser criada: acerta o saldo inicial pelo do banco
+     * @param from primeiro dia pedido à Pluggy
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public SyncResult run(UUID feedId, PluggyClient.Account remote, List<PluggyClient.Transaction> remoteRows,
-                          LocalDate from, LocalDate today, boolean newAccount) {
+                          LocalDate from, LocalDate today) {
         BankFeed feed = feeds.findById(feedId).orElse(null);
         if (feed == null || !feed.isActive()) return SyncResult.NONE;
         FinancialAccount account = accounts.findByIdAndUserId(feed.getAccountId(), feed.getUserId()).orElse(null);
@@ -100,7 +101,6 @@ class BankFeedImporter {
         }
 
         SyncResult result = fresh.isEmpty() ? SyncResult.NONE : importFresh(feed, account, fresh, today, known.values());
-        if (newAccount) account.setInitialBalance(initialBalance(remote, rows, card));
         feed.setLastSyncedAt(Instant.now());
         return result;
     }
@@ -325,19 +325,46 @@ class BankFeedImporter {
     }
 
     /**
-     * Saldo inicial que faz o saldo de hoje bater com o do banco. No cartão, o saldo do banco é o limite
-     * usado, que inclui parcelas futuras: vale a fatura aberta, ou seja, as compras pendentes.
+     * Faz o saldo da conta no Nummia ser o do banco, acertando o saldo inicial. O que falta ou sobra no
+     * histórico (um mês não importado, um saldo inicial chutado) deixa de aparecer no saldo. Lançamentos com
+     * data depois do último que o banco mandou continuam contando por cima.
+     *
+     * @param newAccount a conta do Nummia acabou de ser criada
      */
-    static BigDecimal initialBalance(PluggyClient.Account remote, List<BankFeedRow> rows, boolean card) {
-        BigDecimal moved = rows.stream().map(BankFeedRow::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
-        BigDecimal current;
-        if (card) {
-            current = rows.stream().filter(r -> r.pending() && r.amount().signum() < 0).map(BankFeedRow::amount)
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void matchBalance(UUID feedId, PluggyClient.Account remote, List<PluggyClient.Transaction> remoteRows,
+                             LocalDate today, boolean newAccount) {
+        BankFeed feed = feeds.findById(feedId).orElse(null);
+        if (feed == null || !feed.isActive()) return;
+        FinancialAccount account = accounts.findByIdAndUserId(feed.getAccountId(), feed.getUserId()).orElse(null);
+        if (account == null) return;
+        boolean card = account.getType() == AccountType.CREDIT_CARD;
+        List<BankFeedRow> all = remoteRows.stream().map(t -> BankFeedRow.from(t, remote.currencyCode()))
+                .filter(Objects::nonNull).toList();
+        LocalDate last = all.stream().filter(r -> !r.date().isAfter(today) && (card || !r.pending()))
+                .map(BankFeedRow::date).max(Comparator.naturalOrder()).orElse(newAccount ? today : null);
+        BigDecimal target = card ? cardBalance(remote, all, today, newAccount) : remote.balance();
+        if (last == null || target == null) return;
+        BigDecimal difference = target.subtract(accountService.balanceAt(account, last));
+        account.setInitialBalance(account.getInitialBalance().add(difference)
+                .setScale(2, java.math.RoundingMode.HALF_UP));
+    }
+
+    /**
+     * O que se deve no cartão hoje: o limite usado menos as parcelas que ainda vão cair. Sem os limites, só dá
+     * para estimar pelas compras da fatura aberta, e isso só vale para um cartão que acabou de ser criado.
+     */
+    private static BigDecimal cardBalance(PluggyClient.Account remote, List<BankFeedRow> rows, LocalDate today,
+                                          boolean newAccount) {
+        PluggyClient.CreditData credit = remote.creditData();
+        if (credit != null && credit.creditLimit() != null && credit.availableCreditLimit() != null) {
+            BigDecimal later = rows.stream().filter(r -> r.date().isAfter(today)).map(BankFeedRow::amount)
                     .reduce(BigDecimal.ZERO, BigDecimal::add);
-        } else {
-            current = remote.balance() == null ? moved : remote.balance();
+            return credit.availableCreditLimit().subtract(credit.creditLimit()).subtract(later);
         }
-        return current.subtract(moved).setScale(2, java.math.RoundingMode.HALF_UP);
+        return !newAccount ? null : rows.stream()
+                .filter(r -> r.pending() && r.amount().signum() < 0 && !r.date().isAfter(today))
+                .map(BankFeedRow::amount).reduce(BigDecimal.ZERO, BigDecimal::add);
     }
 
     private static long days(LocalDate a, LocalDate b) {
